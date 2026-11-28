@@ -173,6 +173,12 @@ export class EnvironmentRegistry extends Context.Service<
       environmentId: EnvironmentId,
       error: ConnectionBlockedError | null,
     ) => Effect.Effect<void, Persistence.ConnectionPersistenceError>;
+    /**
+     * Catgirl Code: pauses every connection, and its SSH tunnel, without changing the saved on/off
+     * choices or cached data, as when the app sits in the background. Resuming reconnects the
+     * enabled environments.
+     */
+    readonly setSuspended: (suspended: boolean) => Effect.Effect<void>;
     readonly state: (
       environmentId: EnvironmentId,
     ) => Effect.Effect<SupervisorConnectionState, EnvironmentNotRegisteredError>;
@@ -286,6 +292,7 @@ export const make = Effect.gen(function* () {
   const leaseLocks = yield* Ref.make<ReadonlyMap<EnvironmentId, LeaseLock>>(new Map());
   const leaseLocksGuard = yield* Semaphore.make(1);
   const started = yield* Ref.make(false);
+  const suspended = yield* Ref.make(false);
 
   const withLeaseLock = <A, E, R>(
     environmentId: EnvironmentId,
@@ -368,7 +375,10 @@ export const make = Effect.gen(function* () {
           const supervisor = yield* EnvironmentSupervisor.make(entry, {
             // Seed the intent to avoid publishing a false switched-off state
             // before an enabled, compatible environment starts connecting.
-            initiallyDesired: entry.enabled && entry.unsupportedReason === undefined,
+            initiallyDesired:
+              entry.enabled &&
+              entry.unsupportedReason === undefined &&
+              !(yield* Ref.get(suspended)),
             learnRoutes: (input) => learnRoutes({ environmentId, ...input }),
           }).pipe(
             Effect.provideService(Connectivity.Connectivity, connectivity),
@@ -1104,7 +1114,9 @@ export const make = Effect.gen(function* () {
           return nextEntries;
         });
         if (lease !== undefined) {
-          yield* enabled ? lease.supervisor.connect : lease.supervisor.disconnect;
+          yield* enabled && !(yield* Ref.get(suspended))
+            ? lease.supervisor.connect
+            : lease.supervisor.disconnect;
         } else if (enabled) {
           yield* createServiceScope(next);
         }
@@ -1185,12 +1197,43 @@ export const make = Effect.gen(function* () {
             new Map(current).set(environmentId, { ...lease, entry: next }),
           );
           if (error !== null) yield* lease.supervisor.disconnect;
-          else if (next.enabled) yield* lease.supervisor.connect;
+          else if (next.enabled && !(yield* Ref.get(suspended))) yield* lease.supervisor.connect;
         }
         yield* SubscriptionRef.update(entries, (current) =>
           new Map(current).set(environmentId, next),
         );
       }),
+    );
+  });
+
+  const setSuspended = Effect.fn("EnvironmentRegistry.setSuspended")(function* (next: boolean) {
+    if ((yield* Ref.getAndSet(suspended, next)) === next) return;
+    const environmentIds = [...(yield* SubscriptionRef.get(serviceScopes)).keys()];
+    yield* Effect.forEach(
+      environmentIds,
+      (environmentId) =>
+        withLeaseLock(
+          environmentId,
+          Effect.gen(function* () {
+            const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+            if (lease === undefined) return;
+            if (!next) {
+              const { entry } = lease;
+              if (entry.enabled && entry.unsupportedReason === undefined) {
+                yield* lease.supervisor.connect;
+              }
+              return;
+            }
+            yield* lease.supervisor.disconnect;
+            for (const route of connectionRoutes(lease.entry)) {
+              const profile = Option.getOrNull(route.profile);
+              if (profile !== null && isSshConnectionProfile(profile)) {
+                yield* disconnectSsh(environmentId, profile);
+              }
+            }
+          }),
+        ),
+      { concurrency: "unbounded", discard: true },
     );
   });
 
@@ -1208,6 +1251,7 @@ export const make = Effect.gen(function* () {
     retryNow,
     setEnabled,
     setCompatibility,
+    setSuspended,
     state,
     stateChanges,
     run,

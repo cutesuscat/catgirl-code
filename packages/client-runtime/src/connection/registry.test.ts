@@ -1218,6 +1218,55 @@ describe("EnvironmentRegistry", () => {
     }),
   );
 
+  it.effect(
+    "suspending pauses every connection and its SSH backend without switching them off",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness([SSH_CONNECTION, RELAY_TARGET], [SSH_PROFILE]);
+
+        yield* Effect.gen(function* () {
+          const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+          yield* registry.start;
+          for (const id of [SSH_CONNECTION.environmentId, RELAY_TARGET.environmentId]) {
+            yield* awaitConnectionState(registry, id, (state) => state.phase === "connected");
+          }
+
+          yield* registry.setSuspended(true);
+          for (const id of [SSH_CONNECTION.environmentId, RELAY_TARGET.environmentId]) {
+            yield* awaitConnectionState(registry, id, (state) => state.phase === "available");
+          }
+          expect(yield* Ref.get(harness.disconnectedSshTargets)).toEqual([SSH_TARGET]);
+          expect(yield* Ref.get(harness.releasedSessions)).toBe(2);
+          const entries = yield* SubscriptionRef.get(registry.entries);
+          expect(entries.get(SSH_CONNECTION.environmentId)?.enabled).toBe(true);
+          expect(yield* Ref.get(harness.storedDisabled)).toEqual(new Set());
+
+          yield* registry.setSuspended(false);
+          for (const id of [SSH_CONNECTION.environmentId, RELAY_TARGET.environmentId]) {
+            yield* awaitConnectionState(registry, id, (state) => state.phase === "connected");
+          }
+        }).pipe(Effect.provide(harness.layer));
+      }),
+  );
+
+  it.effect("resuming leaves a switched-off environment off", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness([RELAY_TARGET], [], [], {
+        initialDisabled: [RELAY_TARGET.environmentId],
+      });
+
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        yield* registry.start;
+        yield* registry.setSuspended(true);
+        yield* registry.setSuspended(false);
+        yield* Effect.yieldNow;
+
+        expect(yield* Ref.get(harness.sessions)).toHaveLength(0);
+      }).pipe(Effect.provide(harness.layer));
+    }),
+  );
+
   it.effect("moves durable streams to a replacement supervisor", () =>
     Effect.gen(function* () {
       const replacement = new RelayConnectionTarget({

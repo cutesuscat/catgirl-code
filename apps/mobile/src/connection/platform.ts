@@ -41,6 +41,11 @@ function networkStatus(state: Network.NetworkState): "unknown" | "offline" | "on
   return "unknown";
 }
 
+// Catgirl Code: Android blocks the network of an app in the background, which reads as offline
+// although the device is not. Such readings are ignored, and an offline reading in the first
+// seconds after a return is read again before the app says "You are offline".
+const RESUME_OFFLINE_RECHECK_MS = 2_000;
+
 const layerConnectivity = Connectivity.layer({
   status: Effect.tryPromise({
     try: () => Network.getNetworkStateAsync(),
@@ -55,24 +60,40 @@ const layerConnectivity = Connectivity.layer({
     Effect.acquireRelease(
       Effect.sync(() => {
         let active = true;
+        let activeSinceMs = 0;
+        let recheck: ReturnType<typeof setTimeout> | undefined;
+        const readAgain = (settled: boolean) =>
+          void Network.getNetworkStateAsync()
+            .then((current) => {
+              if (active) offer(networkStatus(current), settled);
+            })
+            .catch(() => undefined);
+        const offer = (status: "unknown" | "offline" | "online", settled = false) => {
+          if (status === "offline") {
+            if (AppState.currentState !== "active") return;
+            const waitMs = activeSinceMs + RESUME_OFFLINE_RECHECK_MS - Date.now();
+            if (!settled && waitMs > 0) {
+              clearTimeout(recheck);
+              recheck = setTimeout(() => readAgain(true), waitMs);
+              return;
+            }
+          }
+          Queue.offerUnsafe(queue, status);
+        };
         const networkSubscription = Network.addNetworkStateListener((state) => {
-          Queue.offerUnsafe(queue, networkStatus(state));
+          offer(networkStatus(state));
         });
         const appStateSubscription = AppState.addEventListener("change", (state) => {
           if (state !== "active") {
             return;
           }
-          void Network.getNetworkStateAsync()
-            .then((current) => {
-              if (active) {
-                Queue.offerUnsafe(queue, networkStatus(current));
-              }
-            })
-            .catch(() => undefined);
+          activeSinceMs = Date.now();
+          readAgain(false);
         });
         return {
           close: () => {
             active = false;
+            clearTimeout(recheck);
             networkSubscription.remove();
             appStateSubscription.remove();
           },
