@@ -30,6 +30,16 @@ describe("renameProduct", () => {
     expect(renameProduct('"T3 Chat" "T3 Codex" "t3code"')).toBe('"T3 Chat" "T3 Codex" "t3code"');
   });
 
+  it("renames the account Connect signs in with", () => {
+    expect(renameProduct('gt("Sign in to your T3 account to set up {product}.")')).toBe(
+      'gt("Sign in to your Catgirl account to set up {product}.")',
+    );
+    expect(renameProduct('{ connect: "T3 Connect", account: "T3 Account" }')).toBe(
+      '{ connect: "Catgirl Connect", account: "Catgirl Account" }',
+    );
+    expect(renameProduct('"T3 Accounts"')).toBe('"T3 Accounts"');
+  });
+
   it("names the catcode command where text names the t3 command", () => {
     expect(renameProduct('message: "Run `t3 up`, then `t3`."')).toBe(
       'message: "Run `catcode up`, then `catcode`."',

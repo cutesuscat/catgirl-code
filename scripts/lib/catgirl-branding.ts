@@ -21,7 +21,7 @@ import {
 } from "@t3tools/shared/catgirlRelease";
 
 // Catgirl Code: the one place that names the product. The web, server and desktop builds rename
-// "T3 Code" and "T3 Connect" in what they bundle with the plugin below, and mobile through its
+// "T3 Code", "T3 Connect" and "T3 account" in what they bundle with the plugin below, and mobile through its
 // Babel plugin, so upstream's strings need no edits and new ones are covered too.
 // "T3 Chat" and other T3 products are upstream's own and stay. Tests run without the rename.
 
@@ -29,9 +29,10 @@ import {
 // extension, and the label a link's session carries on the other machine.
 const KEPT_AFTER = "(?! for GitHub| SnapShots| · …)";
 // \s+ also covers a name that JSX text wraps across two lines.
-const NAME = new RegExp(`T3(\\s+)(Code|Connect)\\b${KEPT_AFTER}`, "g");
+// "T3 account" is the account Catgirl Connect signs in with, so it is renamed too.
+const NAME = new RegExp(`T3(\\s+)(Code|Connect|Account|account)\\b${KEPT_AFTER}`, "g");
 // Translators also join the name into compounds ("T3-Code-Desktop-App") and inflect it ("T3 Codes CLI").
-const TRANSLATED_NAME = new RegExp(`T3([\\s-]+)(Code|Connect)(?=s?\\b)${KEPT_AFTER}`, "g");
+const TRANSLATED_NAME = new RegExp(`T3([\\s-]+)(Code|Connect|Account|account)(?=s?\\b)${KEPT_AFTER}`, "g");
 const CATALOG_FILE = /\/src\/i18n\/translations\/[^/]+\.json$/;
 // The command is `catcode`. Text names it in code spans ("run `t3 up`", "`t3`"), at the start of a
 // string ("t3 pair") or element, and its home as `~/.t3`. Code that runs it uses the constant.
