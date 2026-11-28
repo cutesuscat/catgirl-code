@@ -11,6 +11,11 @@ export function setActiveLocale(locale: string): void {
   activeLocale = locale;
 }
 
+/** The language `m` resolves in, for caches of resolved text. */
+export function getActiveLocale(): string {
+  return activeLocale;
+}
+
 function resolve(message: string, variables: Parameters<MessageResolver>[1] = {}): string {
   const decoded = decodeOptions(message);
   const options = typeof decoded?.$_source === "string" ? decoded : variables;
