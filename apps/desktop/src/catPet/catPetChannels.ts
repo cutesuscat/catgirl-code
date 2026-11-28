@@ -30,6 +30,57 @@ export type CatPetPageMessage =
   | { readonly type: "nudge"; readonly dx: number; readonly dy: number }
   | { readonly type: "reset-position" };
 
+/** The largest step one nudge may take, in points. */
+export const CAT_PET_MAX_NUDGE = 64;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= 256;
+
+/**
+ * Checks a message from the pet page field by field. The page is sandboxed and trusted, but a
+ * decoder bug in a custom spritesheet must not be able to hand main a NaN or a non-string id.
+ */
+export function parseCatPetPageMessage(raw: unknown): CatPetPageMessage | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const message = raw as Record<string, unknown>;
+  switch (message.type) {
+    case "ready":
+    case "press":
+    case "release":
+    case "new-thread":
+    case "menu":
+    case "reset-position":
+      return { type: message.type };
+    case "pointer":
+      return typeof message.over === "boolean" ? { type: "pointer", over: message.over } : null;
+    case "hover":
+      return typeof message.on === "boolean" ? { type: "hover", on: message.on } : null;
+    case "tray":
+      return typeof message.open === "boolean" ? { type: "tray", open: message.open } : null;
+    case "panel-size":
+      return isFiniteNumber(message.width) && isFiniteNumber(message.height)
+        ? { type: "panel-size", width: message.width, height: message.height }
+        : null;
+    case "nudge": {
+      if (!isFiniteNumber(message.dx) || !isFiniteNumber(message.dy)) return null;
+      const clamp = (value: number) =>
+        Math.min(Math.max(value, -CAT_PET_MAX_NUDGE), CAT_PET_MAX_NUDGE);
+      return { type: "nudge", dx: clamp(message.dx), dy: clamp(message.dy) };
+    }
+    case "open": {
+      const { environmentId, threadId } = message;
+      if (environmentId === undefined && threadId === undefined) return { type: "open" };
+      return isId(environmentId) && isId(threadId)
+        ? { type: "open", environmentId, threadId }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
 export type CatPetPanel = "none" | "bubble" | "tray";
 
 export interface CatPetRenderMessage {

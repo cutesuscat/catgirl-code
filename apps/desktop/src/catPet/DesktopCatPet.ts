@@ -65,12 +65,25 @@ export class DesktopCatPet extends Context.Service<
 const nodeFiles: CatPetFiles = {
   join: (...parts) => NodePath.join(...parts),
   readFile: async (path, maxBytes) => {
+    // One handle for the size check and the read, so a file swapped in between cannot dodge the
+    // limit, and never more than maxBytes read whatever the file claims.
+    let handle: NodeFSP.FileHandle | null = null;
     try {
-      const stat = await NodeFSP.stat(path);
+      handle = await NodeFSP.open(path, "r");
+      const stat = await handle.stat();
       if (!stat.isFile() || stat.size > maxBytes) return null;
-      return new Uint8Array(await NodeFSP.readFile(path));
+      const buffer = new Uint8Array(stat.size);
+      let filled = 0;
+      while (filled < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, filled);
+        if (bytesRead === 0) break;
+        filled += bytesRead;
+      }
+      return filled === buffer.length ? buffer : buffer.slice(0, filled);
     } catch {
       return null;
+    } finally {
+      await handle?.close().catch(() => undefined);
     }
   },
   listDirectories: async (path) => {
@@ -195,6 +208,8 @@ const make = Effect.gen(function* () {
     return controller;
   };
   const watchDebugFile = (pet: CatPetController) => {
+    // A development aid only: a packaged app ignores it.
+    if (Electron.app.isPackaged) return;
     const path = process.env.CATCODE_PET_DEBUG_FILE;
     if (path === undefined || path === "") return;
     const read = () => {
