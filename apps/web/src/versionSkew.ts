@@ -5,6 +5,7 @@ import type {
   ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
+import { orderableVersion } from "@t3tools/shared/catgirlRelease";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
@@ -57,8 +58,8 @@ export function resolveVersionMismatch(
     return null;
   }
 
-  const clientCore = versionCore(normalizedClientVersion);
-  const serverCore = versionCore(normalizedServerVersion);
+  const clientCore = orderableVersion(versionCore(normalizedClientVersion));
+  const serverCore = orderableVersion(versionCore(normalizedServerVersion));
   const compareNightlyBuilds =
     parseSemver(normalizedClientVersion)?.prerelease[0] === "nightly" &&
     parseSemver(normalizedServerVersion)?.prerelease[0] === "nightly";

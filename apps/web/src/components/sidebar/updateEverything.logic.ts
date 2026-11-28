@@ -10,6 +10,7 @@ import {
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import { orderableVersion } from "@t3tools/shared/catgirlRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { msg } from "gt-react";
 
@@ -399,7 +400,7 @@ export function collectChannelSwitchTargets(
     // Service launchers only accept newer versions, so leaving for an older release is manual.
     if (
       move.selfUpdate === "boot-service" &&
-      compareSemverVersions(release.version, serverVersion) <= 0
+      compareSemverVersions(orderableVersion(release.version), orderableVersion(serverVersion)) <= 0
     ) {
       skip(
         resolve(

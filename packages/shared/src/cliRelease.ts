@@ -1,7 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { CATGIRL_COMMAND, CATGIRL_RELEASE_REPOSITORY } from "./catgirlRelease.ts";
+import { CATGIRL_COMMAND, CATGIRL_RELEASE_REPOSITORY, orderableVersion } from "./catgirlRelease.ts";
 import { compareSemverVersions } from "./semver.ts";
 
 const CLI_RELEASE_REPOSITORY = CATGIRL_RELEASE_REPOSITORY;
@@ -128,7 +128,7 @@ export function acceptsTrackSwitchRelease(
 ): boolean {
   return (
     cliReleaseChannelOf(found) === (channel === "nightly" ? "nightly" : "stable") &&
-    compareSemverVersions(found, checked) >= 0
+    compareSemverVersions(orderableVersion(found), orderableVersion(checked)) >= 0
   );
 }
 

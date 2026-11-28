@@ -11,6 +11,7 @@ import {
   catgirlVersion,
   catgirlVersionForms,
   displayVersion,
+  orderableVersion,
   parseCatgirlVersion,
   upstreamVersionOf,
 } from "./catgirlRelease.ts";
@@ -72,31 +73,65 @@ describe("where Catgirl Code builds come from", () => {
 
 describe("how Catgirl Code builds are numbered", () => {
   it("writes the T3 Code release and the build number into plain numbers", () => {
-    expect(catgirlVersion("0.1.12", 1)).toBe("1.12.1");
-    expect(catgirlVersion("0.1.12", 3)).toBe("1.12.3");
-    expect(catgirlVersion("0.1.13", 1)).toBe("1.13.1");
-    expect(catgirlVersion("0.2.0", 1)).toBe("2.0.1");
-    expect(catgirlVersion("1.0.0", 4)).toBe("100.0.4");
+    expect(catgirlVersion("0.1.12", 1)).toBe("0.1.12001");
+    expect(catgirlVersion("0.1.12", 5)).toBe("0.1.12005");
+    expect(catgirlVersion("0.1.13", 1)).toBe("0.1.13001");
+    expect(catgirlVersion("0.2.1", 12)).toBe("0.2.1012");
+    expect(catgirlVersion("1.0.3", 4)).toBe("1.0.3004");
+    expect(catgirlVersion("0.2.0", 1)).toBe("0.2.1");
     expect(CATGIRL_VERSION).toBe(catgirlVersion(CATGIRL_UPSTREAM_VERSION, CATGIRL_BUILD));
     expect(parseSemver(CATGIRL_VERSION)?.prerelease).toEqual([]);
   });
 
   it("reads both parts back", () => {
-    expect(parseCatgirlVersion("1.12.3")).toEqual({ upstreamVersion: "0.1.12", build: 3 });
-    expect(parseCatgirlVersion("100.0.4")).toEqual({ upstreamVersion: "1.0.0", build: 4 });
+    expect(parseCatgirlVersion("0.1.12005")).toEqual({ upstreamVersion: "0.1.12", build: 5 });
+    expect(parseCatgirlVersion("1.0.3004")).toEqual({ upstreamVersion: "1.0.3", build: 4 });
     expect(upstreamVersionOf(CATGIRL_VERSION)).toBe(CATGIRL_UPSTREAM_VERSION);
     for (const upstream of ["0.1.12", "0.1.10", "0.0.44", "0.1.13-nightly.20261126.1", "dev"]) {
       expect(parseCatgirlVersion(upstream)).toBeUndefined();
       expect(upstreamVersionOf(upstream)).toBe(upstream);
     }
+    // A build on a T3 Code x.y.0 release looks like T3 Code's own patch; it reads as a build
+    // once the fork has been based on that release.
+    expect(parseCatgirlVersion(catgirlVersion("0.2.0", 1))).toBeUndefined();
+    const onZero = new Set(["0.2.0"]);
+    expect(parseCatgirlVersion(catgirlVersion("0.2.0", 3), onZero)).toEqual({
+      upstreamVersion: "0.2.0",
+      build: 3,
+    });
+    expect(parseCatgirlVersion("0.2.0", onZero)).toBeUndefined();
+    expect(parseCatgirlVersion("0.3.1", onZero)).toBeUndefined();
+    expect(parseCatgirlVersion(catgirlVersion("0.2.1", 2), onZero)).toEqual({
+      upstreamVersion: "0.2.1",
+      build: 2,
+    });
+  });
+
+  it("still reads the builds numbered the old way", () => {
+    expect(parseCatgirlVersion("1.12.4")).toEqual({ upstreamVersion: "0.1.12", build: 4 });
+    expect(parseCatgirlVersion("1.12.1")).toEqual({ upstreamVersion: "0.1.12", build: 1 });
+    expect(parseCatgirlVersion("1.12.5")).toBeUndefined();
+    expect(parseCatgirlVersion("1.13.1")).toBeUndefined();
+    expect(orderableVersion("1.12.4")).toBe("0.1.12004");
+    expect(orderableVersion("0.1.12005")).toBe("0.1.12005");
+    expect(orderableVersion("1.2.3")).toBe("1.2.3");
+  });
+
+  it("orders the builds numbered the old way below every build since", () => {
+    const newerOrderable = (left: string, right: string) =>
+      newer(orderableVersion(left), orderableVersion(right));
+    for (const old of ["1.12.1", "1.12.2", "1.12.3", "1.12.4"]) {
+      expect(newerOrderable(catgirlVersion("0.1.12", 5), old)).toBe(true);
+      expect(newerOrderable(old, catgirlVersion("0.1.12", 5))).toBe(false);
+    }
+    expect(newerOrderable("1.12.4", "1.12.3")).toBe(true);
   });
 
   it("refuses what it cannot number", () => {
     expect(() => catgirlVersion("0.1.12", 0)).toThrow("starts at 1");
     expect(() => catgirlVersion("0.1.12", 1.5)).toThrow("starts at 1");
+    expect(() => catgirlVersion("0.1.12", 1000)).toThrow("at most 999");
     expect(() => catgirlVersion("0.1.12-nightly.20261126.1", 1)).toThrow("not a T3 Code release");
-    expect(() => catgirlVersion("0.0.44", 1)).toThrow("no Catgirl Code version");
-    expect(() => catgirlVersion("0.100.0", 1)).toThrow("no Catgirl Code version");
   });
 
   it("orders a newer build above an older one on the same T3 Code release", () => {
@@ -105,16 +140,18 @@ describe("how Catgirl Code builds are numbered", () => {
     expect(compareSemverVersions(CATGIRL_VERSION, CATGIRL_VERSION)).toBe(0);
   });
 
-  it("never reads T3 Code's own build as up to date, whichever release it is", () => {
-    for (const official of ["0.1.10", "0.1.12", "0.1.13", "0.9.0", "0.1.13-nightly.20261126.1"]) {
+  it("orders above T3 Code's own build of the same release and every older one", () => {
+    for (const official of ["0.1.10", "0.1.12", "0.1.13-nightly.20261126.1", "0.0.44"]) {
       expect(newer(catgirlVersion("0.1.12", 1), official)).toBe(true);
     }
+    expect(newer("0.1.13", catgirlVersion("0.1.12", 1))).toBe(false);
   });
 
   it("keeps the order when the fork moves to the next T3 Code release", () => {
-    expect(newer(catgirlVersion("0.1.13", 1), catgirlVersion("0.1.12", 99))).toBe(true);
-    expect(newer(catgirlVersion("0.2.0", 1), catgirlVersion("0.1.99", 99))).toBe(true);
-    expect(newer(catgirlVersion("1.0.0", 1), catgirlVersion("0.99.99", 99))).toBe(true);
+    expect(newer(catgirlVersion("0.1.13", 1), catgirlVersion("0.1.12", 999))).toBe(true);
+    expect(newer(catgirlVersion("0.2.0", 1), catgirlVersion("0.1.99", 999))).toBe(true);
+    expect(newer(catgirlVersion("0.2.1", 1), catgirlVersion("0.2.0", 999))).toBe(true);
+    expect(newer(catgirlVersion("1.0.0", 1), catgirlVersion("0.99.99", 999))).toBe(true);
   });
 
   it("is a stable release to every channel rule, so no track is crossed", () => {
@@ -125,17 +162,18 @@ describe("how Catgirl Code builds are numbered", () => {
     expect(crossesReleaseTrack(catgirlVersion("0.1.12", 1), catgirlVersion("0.1.13", 1))).toBe(
       false,
     );
-    expect(acceptsTrackSwitchRelease(catgirlVersion("0.1.12", 2), "latest", "1.12.1")).toBe(true);
+    expect(acceptsTrackSwitchRelease(catgirlVersion("0.1.12", 5), "latest", "1.12.4")).toBe(true);
+    expect(acceptsTrackSwitchRelease("1.12.4", "latest", catgirlVersion("0.1.12", 5))).toBe(false);
   });
 
   it("is found as the newest release by its tag", () => {
     const releases = [
-      { tag_name: "v1.12.3", draft: true },
+      { tag_name: "v0.1.12006", draft: true },
       { tag_name: "android-2.0.0-selfhost.11" },
-      { tag_name: "v1.12.2" },
-      { tag_name: "v1.12.1" },
+      { tag_name: "v0.1.12005" },
+      { tag_name: "v1.12.4" },
     ];
-    expect(newestCliReleaseVersion(releases, "stable")).toBe("1.12.2");
+    expect(newestCliReleaseVersion(releases, "stable")).toBe("0.1.12005");
     expect(newestCliReleaseVersion(releases, "nightly")).toBeUndefined();
   });
 
@@ -158,17 +196,20 @@ describe("the letter version people see", () => {
     expect(displayVersion(catgirlVersion("0.1.12", 26))).toBe("0.1.12z");
     expect(displayVersion(catgirlVersion("0.1.12", 27))).toBe("0.1.12aa");
     expect(displayVersion(catgirlVersion("0.1.13", 1))).toBe("0.1.13a");
-    expect(displayVersion(catgirlVersion("1.0.0", 3))).toBe("1.0.0c");
+    expect(displayVersion(catgirlVersion("1.0.1", 3))).toBe("1.0.1c");
     expect(CATGIRL_LETTER_VERSION).toBe(displayVersion(CATGIRL_VERSION));
     expect(CATGIRL_LETTER_VERSION.startsWith(CATGIRL_UPSTREAM_VERSION)).toBe(true);
   });
 
   it("maps both ways, and each form back to the same pair", () => {
+    expect(catgirlVersionForms("0.1.12005")).toEqual(forms("0.1.12005", "0.1.12e"));
+    expect(catgirlVersionForms("0.1.12e")).toEqual(forms("0.1.12005", "0.1.12e"));
+    expect(catgirlVersionForms(" v0.1.12028 ")).toEqual(forms("0.1.12028", "0.1.12ab"));
+    expect(catgirlVersionForms("v0.1.13a")).toEqual(forms("0.1.13001", "0.1.13a"));
+    // The builds numbered the old way keep their old numbers, which their releases are tagged.
     expect(catgirlVersionForms("1.12.1")).toEqual(forms("1.12.1", "0.1.12a"));
-    expect(catgirlVersionForms("0.1.12a")).toEqual(forms("1.12.1", "0.1.12a"));
-    expect(catgirlVersionForms("v0.1.12b")).toEqual(forms("1.12.2", "0.1.12b"));
-    expect(catgirlVersionForms(" v1.12.28 ")).toEqual(forms("1.12.28", "0.1.12ab"));
-    for (let build = 1; build <= 800; build += 1) {
+    expect(catgirlVersionForms("v0.1.12d")).toEqual(forms("1.12.4", "0.1.12d"));
+    for (let build = 5; build <= 800; build += 1) {
       const version = catgirlVersion("0.1.12", build);
       const letterVersion = catgirlVersionForms(version)?.letterVersion ?? "";
       expect(catgirlVersionForms(letterVersion)).toEqual(forms(version, letterVersion));
@@ -180,7 +221,7 @@ describe("the letter version people see", () => {
       expect(catgirlVersionForms(other)).toBeUndefined();
       expect(displayVersion(other)).toBe(other);
     }
-    for (const notOurs of ["0.0.44a", "0.100.0a", "0.1.12A", "0.1.12-a", "0.1.12abcd"]) {
+    for (const notOurs of ["0.1.12A", "0.1.12-a", "0.1.12abcd", "0.1.12zzz", "01.1.12a"]) {
       expect(catgirlVersionForms(notOurs)).toBeUndefined();
     }
     expect(displayVersion(null)).toBeNull();

@@ -28,7 +28,7 @@ The server's command is `catcode` (`catgirlcode` and `catgirl-code` work too), a
 
 A release is named after the T3 Code release it is based on, with a letter for the fork's own build: the first build on T3 Code 0.1.12 is **0.1.12a**, the second **0.1.12b**, and after **0.1.12z** comes **0.1.12aa**. That is what the apps, Settings › About and the release titles show.
 
-Machines need a number that sorts above T3 Code's own 0.1.12, so underneath each release has a plain version too: 0.1.12a is **1.12.1** and 0.1.12b is **1.12.2** (the T3 Code release's minor and patch, then the build). The release tag is that plain version, `v1.12.1`, and so are the server archive's name, `catcode --version` and the version `catcode update` takes. Each release's notes give both.
+Machines need a number that sorts above T3 Code's own 0.1.12, so underneath each release has a plain version too: the T3 Code release with the build in the last three digits, so 0.1.12e is **0.1.12005** and 0.1.13a would be **0.1.13001**. The release tag is that plain version, `v0.1.12005`, and so are the server archive's name, `catcode --version` and the version `catcode update` takes. Each release's notes give both. (0.1.12a to 0.1.12d were numbered 1.12.1 to 1.12.4; everything still orders them below 0.1.12005, but a server on one of them needs `catcode update --allow-downgrade` once, or the installer, to move up. A machine the apps start over SSH moves by itself.)
 
 ## Install
 

@@ -1,3 +1,4 @@
+import { orderableVersion } from "@t3tools/shared/catgirlRelease";
 import type { ServerSelfUpdateOutcome } from "@t3tools/contracts";
 
 // Protocol 4 launchers coordinate selection writes and reconcile the unit. A remote update
@@ -218,8 +219,9 @@ export function compareExactServiceVersions(left: string, right: string): number
       prerelease: prerelease?.split(".") ?? [],
     };
   };
-  const a = parse(left);
-  const b = parse(right);
+  // A Catgirl Code build numbered the old way (1.12.4) orders as its current number.
+  const a = parse(orderableVersion(left));
+  const b = parse(orderableVersion(right));
   for (let index = 0; index < 3; index += 1) {
     const x = a.core[index] ?? 0n;
     const y = b.core[index] ?? 0n;
