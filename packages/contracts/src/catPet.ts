@@ -115,7 +115,7 @@ export const CatPetSnapshot = Schema.Struct({
   /** Finished runs the pet celebrated whose threads she has not opened since. */
   unreadDone: Count,
   /** When the pet last went idle, in ms since the epoch; it sleeps after a while. */
-  idleSince: Schema.NullOr(Schema.Number),
+  idleSince: Schema.NullOr(Schema.Finite),
   working: Count,
   needsYou: Count,
   limited: Count,

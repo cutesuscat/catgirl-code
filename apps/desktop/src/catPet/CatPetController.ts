@@ -29,6 +29,7 @@ import {
   type CatPetPanel,
   type CatPetRenderMessage,
   type CatPetStatus,
+  parseCatPetPageMessage,
 } from "./catPetChannels.ts";
 import { CAT_PET_WINDOW_TITLE, catPetPageHtml } from "./catPetPage.ts";
 import {
@@ -142,8 +143,8 @@ export class CatPetController {
       const window = this.window;
       if (window === null || window.isDestroyed() || event.sender !== window.webContents) return;
       if (event.senderFrame !== window.webContents.mainFrame) return;
-      if (typeof raw !== "object" || raw === null || !("type" in raw)) return;
-      this.onPageMessage(raw as CatPetPageMessage);
+      const message = parseCatPetPageMessage(raw);
+      if (message !== null) this.onPageMessage(message);
     };
     Electron.ipcMain.on(CAT_PET_PAGE_CHANNEL, onPage);
     this.disposers.push(() => Electron.ipcMain.removeListener(CAT_PET_PAGE_CHANNEL, onPage));
@@ -715,7 +716,8 @@ export class CatPetController {
     const window = this.window;
     if (window === null || window.isDestroyed()) return;
     this.closePanel();
-    const needs = (this.snapshot?.threads ?? []).filter(
+    // The same snapshot the panel draws, so "show titles" off keeps titles out of the menu too.
+    const needs = (this.snapshotForPage()?.threads ?? []).filter(
       (thread) => thread.kind !== "working" && thread.kind !== "done",
     );
     const size = (value: CatPetSettings["size"]): Electron.MenuItemConstructorOptions => ({
