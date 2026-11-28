@@ -38,7 +38,9 @@ data class SshHop(
 }
 
 data class SshOptions(
-  val connectTimeoutMs: Int = 15_000,
+  // A reachable host answers a TCP connect in well under a second, even on cellular; a dead one
+  // used to hold an attempt for 15 s before the backoff could start.
+  val connectTimeoutMs: Int = 5_000,
   // Matches the desktop's ServerAliveInterval=15 / ServerAliveCountMax=3.
   val keepAliveSeconds: Int = 15,
   val keepAliveMaxCount: Int = 3
