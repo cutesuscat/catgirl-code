@@ -16,6 +16,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
 import java.security.KeyPair
 import java.security.PublicKey
 import java.util.Base64
@@ -68,7 +70,8 @@ sealed interface SshConnectResult {
  * reconnect instead of hanging on a dead tunnel.
  */
 class SshSession private constructor(private val clients: List<SSHClient>) : Closeable {
-  private val listeners = CopyOnWriteArrayList<ServerSocket>()
+  private val forwards = CopyOnWriteArrayList<Forward>()
+  private val lock = Any()
 
   @Volatile private var closed = false
 
@@ -94,37 +97,47 @@ class SshSession private constructor(private val clients: List<SSHClient>) : Clo
 
   /** Forwards a new loopback port on this device to `127.0.0.1:remotePort` on the target. */
   fun forward(remotePort: Int): Int {
-    val server = ServerSocket(0, BACKLOG, LOOPBACK_ADDRESS)
-    listeners += server
-    if (!isOpen) {
-      closeQuietly(server)
-      throw IOException("The SSH session is closed.")
-    }
+    val server = ClosedAcceptInterrupts(BACKLOG, LOOPBACK_ADDRESS)
     val forwarder = target.newLocalPortForwarder(
       Parameters(LOOPBACK, server.localPort, LOOPBACK, remotePort),
       server,
     )
-    thread(isDaemon = true, name = "t3-ssh-forward-${server.localPort}") {
-      try {
-        forwarder.listen()
-      } catch (_: IOException) {
-        // The listener was closed.
-      } finally {
+    // Registered and started under the lock, so stopListening() always interrupts a live thread.
+    synchronized(lock) {
+      if (!isOpen) {
         closeQuietly(server)
-        listeners -= server
+        throw IOException("The SSH session is closed.")
       }
+      val name = "$FORWARD_THREAD${server.localPort}"
+      val worker = thread(start = false, isDaemon = true, name = name) {
+        try {
+          forwarder.listen()
+        } catch (_: IOException) {
+          // The listener was closed.
+        } finally {
+          closeQuietly(server)
+          forwards.removeIf { it.server === server }
+        }
+      }
+      forwards += Forward(server, worker)
+      worker.start()
     }
     return server.localPort
   }
 
   override fun close() {
-    stopListening()
+    val stopped = stopListening()
     for (client in clients.asReversed()) {
       try {
         client.disconnect()
       } catch (_: IOException) {
         // Already gone.
       }
+    }
+    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FORWARD_JOIN_MS)
+    for (forward in stopped) {
+      val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+      if (left > 0) forward.thread.join(left)
     }
   }
 
@@ -135,10 +148,32 @@ class SshSession private constructor(private val clients: List<SSHClient>) : Clo
     thread(isDaemon = true, name = "t3-ssh-teardown") { close() }
   }
 
-  private fun stopListening() {
+  // sshj's LocalPortForwarder.listen() only leaves its loop when its thread is interrupted; a
+  // closed socket alone makes it spin on accept() at full CPU.
+  private fun stopListening(): List<Forward> = synchronized(lock) {
     closed = true
-    for (server in listeners) closeQuietly(server)
-    listeners.clear()
+    val stopped = forwards.toList()
+    for (forward in stopped) {
+      forward.thread.interrupt()
+      closeQuietly(forward.server)
+    }
+    forwards.clear()
+    stopped
+  }
+
+  private class Forward(val server: ServerSocket, val thread: Thread)
+
+  /** Interrupts the accepting thread once closed, so sshj's listen() loop always exits. */
+  private class ClosedAcceptInterrupts(backlog: Int, address: InetAddress) :
+    ServerSocket(0, backlog, address) {
+    override fun accept(): Socket {
+      try {
+        return super.accept()
+      } catch (error: SocketException) {
+        if (isClosed) Thread.currentThread().interrupt()
+        throw error
+      }
+    }
   }
 
   companion object {
@@ -148,6 +183,8 @@ class SshSession private constructor(private val clients: List<SSHClient>) : Clo
     // builds for a forward would never reach.
     private val LOOPBACK_ADDRESS = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
     private const val BACKLOG = 50
+    private const val FORWARD_JOIN_MS = 2_000L
+    internal const val FORWARD_THREAD = "t3-ssh-forward-"
 
     fun connect(
       hops: List<SshHop>,

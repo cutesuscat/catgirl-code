@@ -148,6 +148,7 @@ class SshSessionTest {
 
     eventually { !session.isOpen }
     eventually { refusesConnections(localPort) }
+    eventually { forwardThread(localPort) == null }
   }
 
   @Test
@@ -169,6 +170,22 @@ class SshSessionTest {
 
     assertFalse(session.isOpen)
     eventually { refusesConnections(localPort) }
+  }
+
+  @Test
+  fun closingTheSessionEndsItsForwardThreads() {
+    val server = sshd()
+    val session = connected(listOf(hop(server)), listOf(server.knownHost()))
+    val service = httpService("x")
+    val ports = List(3) { session.forward(service) }
+    assertEquals("x", get(ports[0]))
+    for (port in ports) assertTrue(forwardThread(port)!!.isAlive)
+
+    session.close()
+
+    // close() joins them, so they are gone on return rather than spinning on a closed socket.
+    for (port in ports) assertEquals(null, forwardThread(port))
+    assertThrows(IOException::class.java) { session.forward(service) }
   }
 
   @Test
@@ -238,6 +255,9 @@ class SshSessionTest {
     connection.readTimeout = 5_000
     return connection.inputStream.use { it.readBytes().decodeToString() }
   }
+
+  private fun forwardThread(port: Int): Thread? = Thread.getAllStackTraces().keys
+    .firstOrNull { it.name == "${SshSession.FORWARD_THREAD}$port" && it.isAlive }
 
   private fun refusesConnections(port: Int): Boolean = try {
     Socket(LOCALHOST, port).use { false }
