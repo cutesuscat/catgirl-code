@@ -404,7 +404,8 @@ function avoidRule(projectTitle: string | undefined, others: string): string {
 function lengthRule(hasInstructions: boolean): string {
   return hasInstructions
     ? "- Follow the user's title instructions at the end of this prompt. Where they conflict with these rules, including on length and format, they win."
-    : "- 3-8 words, fewer than 40 characters.";
+    : // Catgirl Code: short, plain titles, sometimes with a small symbol.
+      "- Ideally 2-4 plain, everyday words, fewer than 30 characters. You may end the title with one small symbol, ☆ or ♡, when it suits the thread; never more than one, and never in place of a word.";
 }
 
 // Keep shared editorial rules in these two prompts in sync.
