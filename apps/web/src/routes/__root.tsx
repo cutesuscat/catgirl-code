@@ -197,7 +197,8 @@ function RootRouteBranch() {
         </>
       ) : null}
       {isElectron ? <RunningThreadKeepAlive /> : null}
-      <RecentThreadWarmup />
+      {/* Only the desktop app keeps copies of threads it never opened; a browser may be shared. */}
+      {isElectron ? <RecentThreadWarmup /> : null}
       <RelayClientInstallDialog />
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />
