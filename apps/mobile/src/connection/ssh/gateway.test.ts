@@ -4,7 +4,8 @@ import {
   type DesktopSshEnvironmentTarget,
   EnvironmentId,
 } from "@t3tools/contracts";
-import { targetConnectionKey } from "@t3tools/ssh/remoteScripts";
+import { CATGIRL_VERSION } from "@t3tools/shared/catgirlRelease";
+import { buildRemoteReuseScript, targetConnectionKey } from "@t3tools/ssh/remoteScripts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
@@ -56,7 +57,16 @@ const ENVIRONMENT = EnvironmentId.make("env-box");
 const sha256Hex = async (text: string) =>
   NodeCrypto.createHash("sha256").update(text).digest("hex");
 
-function setup(options: { readonly connect?: () => SshConnectResult } = {}) {
+// The reuse check's default answer: nothing on record, so the launch script runs.
+const NOT_REUSABLE = { exitCode: 3, stdout: "", stderr: "Not reusable: no port on record.\n" };
+
+function setup(
+  options: {
+    readonly connect?: () => SshConnectResult;
+    readonly reuse?: { exitCode: number; stdout: string; stderr: string };
+    readonly onLaunch?: () => void;
+  } = {},
+) {
   http.descriptor
     .mockReset()
     .mockImplementation(() => Effect.succeed({ environmentId: ENVIRONMENT, label: "box" }));
@@ -77,15 +87,18 @@ function setup(options: { readonly connect?: () => SshConnectResult } = {}) {
       open.add(sessionId);
       return { status: "connected", sessionId };
     }),
-    exec: vi.fn(async (_id: string, command: string, _stdin: string, _timeoutMs: number) =>
-      command === PAIRING_COMMAND
-        ? { exitCode: 0, stdout: '{"credential":"pairing-1"}\n', stderr: "" }
-        : {
-            exitCode: 0,
-            stdout: 'motd\n{"remotePort":3777,"serverKind":"external"}\n',
-            stderr: "",
-          },
-    ),
+    exec: vi.fn(async (_id: string, command: string, _stdin: string, _timeoutMs: number) => {
+      if (command === PAIRING_COMMAND) {
+        return { exitCode: 0, stdout: '{"credential":"pairing-1"}\n', stderr: "" };
+      }
+      if (command.startsWith("sh -s -- ")) return options.reuse ?? NOT_REUSABLE;
+      options.onLaunch?.();
+      return {
+        exitCode: 0,
+        stdout: 'motd\n{"remotePort":3777,"serverKind":"external"}\n',
+        stderr: "",
+      };
+    }),
     forward: vi.fn(async (_id: string, _remotePort: number) => 41001),
     isOpen: (id: string) => open.has(id),
     close: vi.fn(async (id: string) => {
@@ -127,9 +140,13 @@ describe("mobile SSH gateway", () => {
         { host: "127.0.0.1", port: 2222, user: "dev", hostKeyAlias: null },
       ]);
       expect(native.exec.mock.calls.map((call) => call[1])).toEqual([
+        `sh -s -- ${stateKey}`,
         loginShell(` -- ${stateKey}`),
         PAIRING_COMMAND,
       ]);
+      expect(native.exec.mock.calls[0]?.[2]).toBe(
+        buildRemoteReuseScript({ archiveVersion: CATGIRL_VERSION }),
+      );
       expect(native.forward).toHaveBeenCalledWith("session-1", 3777);
       expect(http.exchange).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -146,6 +163,60 @@ describe("mobile SSH gateway", () => {
           remoteServerKind: "external",
         },
       });
+    }),
+  );
+
+  it.effect("uses a server already on record without running the launch script", () =>
+    Effect.gen(function* () {
+      const { native, gateway } = setup({
+        reuse: { exitCode: 0, stdout: '{"remotePort":3790,"serverKind":"managed"}\n', stderr: "" },
+      });
+      const ssh = yield* gateway;
+
+      const prepared = yield* ssh.prepare({
+        connectionId: "ssh:env-box",
+        expectedEnvironmentId: ENVIRONMENT,
+        target: TARGET,
+        bearerToken: "token-saved",
+      });
+
+      expect(native.exec).toHaveBeenCalledTimes(1);
+      expect(native.exec.mock.calls[0]?.[1]).toMatch(/^sh -s -- [0-9a-f]{16}$/u);
+      expect(native.forward).toHaveBeenCalledTimes(1);
+      expect(native.forward).toHaveBeenCalledWith("session-1", 3790);
+      expect(prepared).toMatchObject({
+        bearerToken: "token-saved",
+        bootstrap: { remotePort: 3790, remoteServerKind: "managed" },
+      });
+    }),
+  );
+
+  it.effect("runs the launch script when the server on record does not answer", () =>
+    Effect.gen(function* () {
+      const { native, forward, gateway } = setup({
+        reuse: { exitCode: 0, stdout: '{"remotePort":3777,"serverKind":"managed"}\n', stderr: "" },
+        onLaunch: () => {
+          forward.answers = true;
+        },
+      });
+      forward.answers = false;
+      const ssh = yield* gateway;
+
+      const preparing = yield* Effect.forkChild(
+        ssh.prepare({
+          connectionId: "c",
+          expectedEnvironmentId: ENVIRONMENT,
+          target: TARGET,
+          bearerToken: "t",
+        }),
+      );
+      yield* TestClock.adjust("3 seconds");
+      const prepared = yield* Fiber.join(preparing);
+
+      expect(native.exec).toHaveBeenCalledTimes(2);
+      // The launch script named the same port, so the first forward is kept.
+      expect(native.forward).toHaveBeenCalledTimes(1);
+      expect(prepared.bootstrap).toMatchObject({ remotePort: 3777, remoteServerKind: "external" });
     }),
   );
 
