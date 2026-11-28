@@ -22,8 +22,11 @@ export const ShellCacheOrigin = Schema.Struct({
   databaseMigration: Schema.NullOr(Schema.Int),
   omitIdleSubagents: Schema.Boolean,
   omitOlderSettled: Schema.Boolean,
-  /** Epoch milliseconds of that snapshot; replay does not renew it. */
+  /** Epoch milliseconds of that snapshot, renewed by a resume that caught up. */
   snapshotAt: Schema.Number,
+  // Catgirl Code: when the server last sent the whole shell, if a resume renewed `snapshotAt`
+  // since. Absent means `snapshotAt`.
+  fullSnapshotAt: Schema.optionalKey(Schema.Number),
 });
 export type ShellCacheOrigin = typeof ShellCacheOrigin.Type;
 
