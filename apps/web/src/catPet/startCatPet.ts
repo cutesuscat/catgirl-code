@@ -6,14 +6,16 @@ import {
   type CatPetUsageLimit,
 } from "@t3tools/client-runtime/state/cat-pet";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type {
-  CatgirlPetBridge,
-  CatPetCommand,
+import {
   CatPetSettings,
-  CatPetSnapshot,
-  ServerConfig,
+  type CatgirlPetBridge,
+  type CatPetCommand,
+  type CatPetSnapshot,
+  type ServerConfig,
 } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { AtomRegistry } from "effect/reactivity";
 
 import { openCommandPalette } from "../commandPaletteBus";
@@ -99,8 +101,13 @@ function runCommand(router: AnyRouter, command: CatPetCommand): void {
 
 /** Pet settings are one object; a patch keeps the fields it doesn't name. */
 export function updateCatPetSettings(patch: Partial<CatPetSettings>): Promise<void> {
-  return updateClientSettings({ catPet: { ...getClientSettings().catPet, ...patch } });
+  // Patches also arrive from the desktop over IPC; a malformed one is dropped, not stored.
+  const next = decodeCatPetSettings({ ...getClientSettings().catPet, ...patch });
+  if (Option.isNone(next)) return Promise.resolve();
+  return updateClientSettings({ catPet: next.value });
 }
+
+const decodeCatPetSettings = Schema.decodeUnknownOption(CatPetSettings);
 
 /**
  * Sums every thread on every machine into the pet's snapshot and hands it to the desktop pet
