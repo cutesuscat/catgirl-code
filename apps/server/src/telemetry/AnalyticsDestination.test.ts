@@ -261,8 +261,8 @@ const run = (
 
 const SILENT = { queued: false, reported: false, sent: [] };
 const ENV_DESTINATION = {
-  T3CODE_POSTHOG_HOST: "https://env.example/",
-  T3CODE_POSTHOG_KEY: "phc_env",
+  T3CODE_TELEMETRY_HOST: "https://env.example/",
+  T3CODE_TELEMETRY_KEY: "phc_env",
 };
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
@@ -282,10 +282,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         assert.deepEqual(yield* run(optedIn, { analyticsUrl: SAVED.analyticsUrl }), SILENT);
         assert.deepEqual(yield* run(optedIn, { analyticsKey: SAVED.analyticsKey }), SILENT);
         assert.deepEqual(
-          yield* run({ ...optedIn, T3CODE_POSTHOG_HOST: "https://env.example" }),
+          yield* run({ ...optedIn, T3CODE_TELEMETRY_HOST: "https://env.example" }),
           SILENT,
         );
-        assert.deepEqual(yield* run({ ...optedIn, T3CODE_POSTHOG_KEY: "phc_env" }), SILENT);
+        assert.deepEqual(yield* run({ ...optedIn, T3CODE_TELEMETRY_KEY: "phc_env" }), SILENT);
       }),
     );
 
@@ -307,8 +307,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         assert.deepEqual((yield* run(ENV_DESTINATION)).sent, [
           { url: "https://env.example/batch/", apiKey: "phc_env", events: 1 },
         ]);
-        assert.deepEqual((yield* run({ T3CODE_POSTHOG_KEY: "phc_env" }, SAVED)).sent, [
+        assert.deepEqual((yield* run({ T3CODE_TELEMETRY_KEY: "phc_env" }, SAVED)).sent, [
           { url: "https://saved.example/batch/", apiKey: "phc_env", events: 1 },
+        ]);
+      }),
+    );
+
+    it.effect("still reads the older T3CODE_POSTHOG_* names, under the newer ones", () =>
+      Effect.gen(function* () {
+        const older = { T3CODE_POSTHOG_HOST: "https://old.example/", T3CODE_POSTHOG_KEY: "phc_old" };
+        assert.deepEqual((yield* run(older)).sent, [
+          { url: "https://old.example/batch/", apiKey: "phc_old", events: 1 },
+        ]);
+        assert.deepEqual((yield* run({ ...older, ...ENV_DESTINATION })).sent, [
+          { url: "https://env.example/batch/", apiKey: "phc_env", events: 1 },
         ]);
       }),
     );

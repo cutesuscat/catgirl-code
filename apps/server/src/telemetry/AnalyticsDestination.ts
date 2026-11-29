@@ -192,11 +192,17 @@ const CONNECT_SERVICE_NAME_VARIABLE = "T3CODE_CONNECT_SERVICE_NAME";
 const optionalString = (name: string) =>
   Config.String(name).pipe(Config.option, Config.map(Option.getOrUndefined));
 
+// T3 Code 0.1.13 renamed T3CODE_POSTHOG_* to T3CODE_TELEMETRY_*; the older names still work.
+const eitherString = (name: string, olderName: string) =>
+  Config.all([optionalString(name), optionalString(olderName)]).pipe(
+    Config.map(([value, older]) => value ?? older),
+  );
+
 /** What the running server resolved at start: the environment over the setting saved then. */
 export const resolved = Effect.gen(function* () {
   const environment = yield* Config.all({
-    url: optionalString("T3CODE_POSTHOG_HOST"),
-    key: optionalString("T3CODE_POSTHOG_KEY"),
+    url: eitherString("T3CODE_TELEMETRY_HOST", "T3CODE_POSTHOG_HOST"),
+    key: eitherString("T3CODE_TELEMETRY_KEY", "T3CODE_POSTHOG_KEY"),
   });
   const connect = yield* Config.all({
     url: optionalString(CONNECT_ANALYTICS_URL_VARIABLE),

@@ -5,16 +5,21 @@ import { CAT_PET_MAX_NUDGE, parseCatPetPageMessage } from "./catPetChannels.ts";
 describe("parseCatPetPageMessage", () => {
   it("keeps well-formed messages", () => {
     expect(parseCatPetPageMessage({ type: "press" })).toEqual({ type: "press" });
-    expect(parseCatPetPageMessage({ type: "hover", on: true })).toEqual({ type: "hover", on: true });
+    expect(parseCatPetPageMessage({ type: "hover", on: true })).toEqual({
+      type: "hover",
+      on: true,
+    });
     expect(parseCatPetPageMessage({ type: "panel-size", width: 280, height: 120 })).toEqual({
       type: "panel-size",
       width: 280,
       height: 120,
     });
     expect(parseCatPetPageMessage({ type: "open" })).toEqual({ type: "open" });
-    expect(parseCatPetPageMessage({ type: "open", environmentId: "env", threadId: "t1" })).toEqual(
-      { type: "open", environmentId: "env", threadId: "t1" },
-    );
+    expect(parseCatPetPageMessage({ type: "open", environmentId: "env", threadId: "t1" })).toEqual({
+      type: "open",
+      environmentId: "env",
+      threadId: "t1",
+    });
   });
 
   it("drops extra fields", () => {

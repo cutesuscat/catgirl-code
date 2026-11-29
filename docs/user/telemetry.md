@@ -72,7 +72,8 @@ queued, whatever `T3CODE_TELEMETRY_ENABLED` says. Everything above that turns pr
 still does: `T3CODE_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK=1`, a managed policy, and a CI runner
 that did not ask.
 
-`T3CODE_POSTHOG_HOST` and `T3CODE_POSTHOG_KEY` override the saved address and key. A field they set
+`T3CODE_TELEMETRY_HOST` and `T3CODE_TELEMETRY_KEY` (or the older `T3CODE_POSTHOG_HOST` and
+`T3CODE_POSTHOG_KEY`) override the saved address and key. A field they set
 shows **Set by environment**, and the section shows **Sending to** with the host name while events
 go out. The Welcome page and **Settings > About** then name that host rather than T3 Code.
 
