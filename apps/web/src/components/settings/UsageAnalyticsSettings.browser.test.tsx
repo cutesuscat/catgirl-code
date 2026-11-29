@@ -137,7 +137,7 @@ describe("UsageAnalyticsSettings", () => {
     await expect.element(screen.getByText("Sending to env.example")).toBeInTheDocument();
     await expect.element(screen.getByText("Set by environment")).toBeInTheDocument();
     await expect
-      .element(screen.getByText("Running: https://env.example from T3CODE_POSTHOG_HOST"))
+      .element(screen.getByText("Running: https://env.example from T3CODE_TELEMETRY_HOST"))
       .toBeInTheDocument();
     await expect.element(screen.getByLabelText("Address")).toHaveValue("");
   });

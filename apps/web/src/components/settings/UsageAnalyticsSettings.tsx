@@ -22,14 +22,14 @@ const FIELDS = [
   {
     key: "analyticsUrl",
     sourceKey: "analyticsUrlSource",
-    variable: "T3CODE_POSTHOG_HOST",
+    variable: "T3CODE_TELEMETRY_HOST",
     label: "Address",
     placeholder: "https://analytics.example.com",
   },
   {
     key: "analyticsKey",
     sourceKey: "analyticsKeySource",
-    variable: "T3CODE_POSTHOG_KEY",
+    variable: "T3CODE_TELEMETRY_KEY",
     label: "Project key",
     placeholder: "phc_…",
   },
