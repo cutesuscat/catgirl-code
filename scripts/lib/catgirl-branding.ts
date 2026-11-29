@@ -32,7 +32,10 @@ const KEPT_AFTER = "(?! for GitHub| SnapShots| · …)";
 // "T3 account" is the account Catgirl Connect signs in with, so it is renamed too.
 const NAME = new RegExp(`T3(\\s+)(Code|Connect|Account|account)\\b${KEPT_AFTER}`, "g");
 // Translators also join the name into compounds ("T3-Code-Desktop-App") and inflect it ("T3 Codes CLI").
-const TRANSLATED_NAME = new RegExp(`T3([\\s-]+)(Code|Connect|Account|account)(?=s?\\b)${KEPT_AFTER}`, "g");
+const TRANSLATED_NAME = new RegExp(
+  `T3([\\s-]+)(Code|Connect|Account|account)(?=s?\\b)${KEPT_AFTER}`,
+  "g",
+);
 const CATALOG_FILE = /\/src\/i18n\/translations\/[^/]+\.json$/;
 // The command is `catcode`. Text names it in code spans ("run `t3 up`", "`t3`"), at the start of a
 // string ("t3 pair") or element, and its home as `~/.t3`. Code that runs it uses the constant.

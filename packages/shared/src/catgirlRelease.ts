@@ -58,7 +58,9 @@ export function catgirlVersion(upstreamVersion: string, build: number): string {
     throw new RangeError(`A Catgirl Code build number starts at 1, not ${build}.`);
   }
   if (build >= BUILDS_PER_RELEASE) {
-    throw new RangeError(`A T3 Code release has at most ${BUILDS_PER_RELEASE - 1} Catgirl Code builds.`);
+    throw new RangeError(
+      `A T3 Code release has at most ${BUILDS_PER_RELEASE - 1} Catgirl Code builds.`,
+    );
   }
   return `${major}.${minor}.${patch * BUILDS_PER_RELEASE + build}`;
 }
@@ -92,7 +94,8 @@ export function parseCatgirlVersion(
 ): { readonly upstreamVersion: string; readonly build: number } | undefined {
   const text = version.trim();
   const legacy = LEGACY_VERSION.exec(text);
-  if (legacy !== null) return { upstreamVersion: LEGACY_UPSTREAM_VERSION, build: Number(legacy[1]) };
+  if (legacy !== null)
+    return { upstreamVersion: LEGACY_UPSTREAM_VERSION, build: Number(legacy[1]) };
   const match = UPSTREAM_VERSION.exec(text);
   if (match === null) return undefined;
   const combined = Number(match[3]);
@@ -100,7 +103,9 @@ export function parseCatgirlVersion(
   if (combined < BUILDS_PER_RELEASE) {
     // T3 Code's own patch numbers stay below 1000, as do builds on an x.y.0 release.
     const base = `${match[1]}.${match[2]}.0`;
-    return combined > 0 && zeroPatchReleases.has(base) ? { upstreamVersion: base, build } : undefined;
+    return combined > 0 && zeroPatchReleases.has(base)
+      ? { upstreamVersion: base, build }
+      : undefined;
   }
   if (build === 0) return undefined;
   const patch = Math.floor(combined / BUILDS_PER_RELEASE);
