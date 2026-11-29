@@ -1000,6 +1000,41 @@ esac
 printf '{"remotePort":%s,"serverKind":"%s"%s}\\n' "$REMOTE_PORT" "\${REMOTE_MANAGED:-managed}" "$UPDATE_DEFERRED"
 `;
 
+// Catgirl Code: the phone's fast path, pure sh with no server binary started. It answers only
+// when this key's record names a live server the launch script would keep as it is, and
+// otherwise exits 3 so the client runs that script. The client still probes the port.
+const REMOTE_REUSE_SCRIPT = `set -eu
+STATE_KEY="$1"
+@@T3_ENSURE_T3_HOME_SCRIPT@@
+STATE_DIR="$DEFAULT_SERVER_HOME/ssh-launch/$STATE_KEY"
+RUNNER_FILE="$STATE_DIR/run-t3.sh"
+@@T3_MANAGED_SERVER_RUNNING_SCRIPT@@
+not_reusable() {
+  printf 'Not reusable: %s.\\n' "$1" >&2
+  exit 3
+}
+[ ! -e "$DEFAULT_SERVER_HOME/ssh-launch/.launch.lock" ] || not_reusable "a launch is running"
+[ ! -e "$DEFAULT_SERVER_HOME/runtime/@@T3_UPDATE_MARKER_FILE@@" ] || not_reusable "an update is running"
+[ ! -e "$STATE_DIR/update-deferred" ] || not_reusable "an update is deferred"
+if ! cmp -s - "$RUNNER_FILE" <<'SH'
+@@T3_RUNNER_SCRIPT@@
+SH
+then
+  not_reusable "the runner changed"
+fi
+REMOTE_PORT="$(cat "$STATE_DIR/port" 2>/dev/null || true)"
+case "$REMOTE_PORT" in
+  "" | *[!0-9]*) not_reusable "no port on record" ;;
+esac
+REMOTE_MANAGED="$(cat "$STATE_DIR/managed" 2>/dev/null || true)"
+case "$REMOTE_MANAGED" in
+  managed) managed_server_running "$(cat "$STATE_DIR/pid" 2>/dev/null || true)" || not_reusable "the server stopped" ;;
+  external) ;;
+  *) not_reusable "no server on record" ;;
+esac
+printf '{"remotePort":%s,"serverKind":"%s"}\\n' "$REMOTE_PORT" "$REMOTE_MANAGED"
+`;
+
 const REMOTE_PAIRING_SCRIPT = `set -eu
 @@T3_ENSURE_T3_HOME_SCRIPT@@
 STATE_DIR="$DEFAULT_SERVER_HOME/ssh-launch/@@T3_STATE_KEY@@"
@@ -1141,6 +1176,18 @@ export function buildRemoteLaunchScript(input?: RemoteT3RunnerOptions): string {
     T3_RUNTIME_RECORD_WAIT_SECONDS: String(REMOTE_RUNTIME_RECORD_WAIT_SECONDS),
   });
 }
+
+export function buildRemoteReuseScript(input?: RemoteT3RunnerOptions): string {
+  return applyScriptPlaceholders(REMOTE_REUSE_SCRIPT, {
+    T3_UPDATE_MARKER_FILE: DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
+    T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteT3RunnerScript(input)),
+    T3_MANAGED_SERVER_RUNNING_SCRIPT: REMOTE_MANAGED_SERVER_RUNNING_SCRIPT,
+    T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
+  });
+}
+
+/** Runs the reuse script without a login shell: it needs only sh, cat, cmp, ps and kill. */
+export const remoteReuseShellArgs = (stateKey: string) => ["sh", "-s", "--", stateKey];
 
 export function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOptions): string {
   return applyScriptPlaceholders(REMOTE_PAIRING_SCRIPT, {

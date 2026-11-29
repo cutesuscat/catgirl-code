@@ -1374,6 +1374,53 @@ describe("environment shell cold start", () => {
     }),
   );
 
+  it.effect("a resume that catches up renews the cache age, keeping the full snapshot's", () =>
+    Effect.gen(function* () {
+      const fullAt = NOW - 11 * HOUR;
+      const h = yield* makeColdStart({ ...RECENT_ORIGIN, snapshotAt: fullAt });
+      const first = yield* Queue.take(h.subscriptions);
+      expect(first.input).toMatchObject({ afterSequence: CACHED_SEQUENCE });
+
+      yield* Queue.offer(first.events, { kind: "synchronized" });
+      yield* h.liveAt(CACHED_SEQUENCE);
+      yield* TestClock.adjust("500 millis");
+
+      expect(yield* Queue.take(h.saved)).toMatchObject({
+        snapshot: { snapshotSequence: CACHED_SEQUENCE },
+        origin: { ...CURRENT_ORIGIN, snapshotAt: NOW, fullSnapshotAt: fullAt },
+      });
+      expect(yield* Ref.get(h.httpLoads)).toBe(0);
+    }),
+  );
+
+  it.effect("a recently renewed origin is not saved again on every resume", () =>
+    Effect.gen(function* () {
+      const h = yield* makeColdStart({ ...RECENT_ORIGIN, snapshotAt: NOW - 30 * 60 * 1000 });
+      const first = yield* Queue.take(h.subscriptions);
+
+      yield* Queue.offer(first.events, { kind: "synchronized" });
+      yield* h.liveAt(CACHED_SEQUENCE);
+      yield* TestClock.adjust("2 seconds");
+
+      expect(yield* Queue.size(h.saved)).toBe(0);
+    }),
+  );
+
+  it.effect("rows whose last full snapshot is a week old reload, however recent the resume", () =>
+    Effect.gen(function* () {
+      const h = yield* makeColdStart({ ...RECENT_ORIGIN, fullSnapshotAt: NOW - 7 * 24 * HOUR });
+      const first = yield* Queue.take(h.subscriptions);
+
+      expect(first.input).toMatchObject({ afterSequence: HTTP_SEQUENCE });
+      expect(yield* Ref.get(h.httpLoads)).toBe(1);
+      yield* Queue.offer(first.events, { kind: "synchronized" });
+      yield* TestClock.adjust("500 millis");
+      // The new full snapshot starts both clocks again.
+      const saved = yield* Queue.take(h.saved);
+      expect(saved.origin).toEqual({ ...CURRENT_ORIGIN, snapshotAt: NOW });
+    }),
+  );
+
   it.effect.each([
     {
       label: "no rows to resume",

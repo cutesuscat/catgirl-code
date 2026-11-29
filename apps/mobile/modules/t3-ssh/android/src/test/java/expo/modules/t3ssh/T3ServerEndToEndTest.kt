@@ -60,7 +60,11 @@ class T3ServerEndToEndTest {
       listOf(jump.knownHost(), target.knownHost()),
     )
     val session = (result as SshConnectResult.Connected).session.also(cleanup::add)
+    val reuseCommand = File(scripts, "reuse-command").readText()
+    val reuseScript = File(scripts, "reuse.sh").readText()
 
+    // Nothing on record yet: the reuse check declines and the launch script runs.
+    assertEquals(3, session.exec(reuseCommand, reuseScript, 60_000).exitCode)
     val launch =
       session.exec(launchCommand, File(scripts, "launch.sh").readText(), LAUNCH_TIMEOUT_MS)
     assertEquals(launch.stderr, 0, launch.exitCode)
@@ -91,9 +95,17 @@ class T3ServerEndToEndTest {
       val again =
         session.exec(launchCommand, File(scripts, "launch.sh").readText(), LAUNCH_TIMEOUT_MS)
       assertEquals(remotePort, field(again.stdout, "remotePort").toInt())
+
+      // The app's fast path names the same server without starting the binary.
+      val reuse = session.exec(reuseCommand, reuseScript, 60_000)
+      assertEquals(reuse.stderr, 0, reuse.exitCode)
+      assertEquals(remotePort, field(reuse.stdout, "remotePort").toInt())
+      assertEquals("managed", field(reuse.stdout, "serverKind"))
     } finally {
       session.exec("sh -s", File(scripts, "stop.sh").readText(), 60_000)
     }
+    // A stopped server is not reused.
+    assertEquals(3, session.exec(reuseCommand, reuseScript, 60_000).exitCode)
   }
 
   private fun sshd(authorized: String, extra: String = "") =

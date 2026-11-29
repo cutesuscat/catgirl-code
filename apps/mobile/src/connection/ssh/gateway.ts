@@ -23,10 +23,12 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import {
   buildRemoteLaunchScript,
   buildRemotePairingScript,
+  buildRemoteReuseScript,
   decodeRemoteLaunchOutput,
   decodeRemotePairingOutput,
   REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS,
   remoteLoginShellArgs,
+  remoteReuseShellArgs,
   targetConnectionKey,
 } from "@t3tools/ssh/remoteScripts";
 import * as Effect from "effect/Effect";
@@ -55,6 +57,9 @@ interface Tunnel {
 }
 
 const runner = { archiveVersion: REMOTE_T3_VERSION };
+
+// Catgirl Code: the reuse check starts no server binary, so it answers in well under a second.
+const REUSE_CHECK_TIMEOUT_MS = 15_000;
 
 // A forward can outlive its server, or a frozen app's connection, and still look open. As on
 // the desktop, a reused one must answer within this before it is trusted.
@@ -94,6 +99,39 @@ export const makeSshGateway = Effect.fn("mobile.ssh.makeGateway")(function* (
         : Effect.promise(() => native.close(tunnel.sessionId).catch(() => undefined));
     });
 
+  const tunnelOf = (
+    sessionId: string,
+    stateKey: string,
+    started: { readonly remotePort: number; readonly serverKind?: "external" | "managed" },
+    localPort: number,
+  ): Tunnel => ({
+    sessionId,
+    stateKey,
+    httpBaseUrl: `http://127.0.0.1:${localPort}/`,
+    wsBaseUrl: `ws://127.0.0.1:${localPort}/`,
+    remotePort: started.remotePort,
+    remoteServerKind: started.serverKind,
+  });
+
+  // Any failure here only means the launch script runs as before.
+  const reuseRunningServer = Effect.fn("mobile.ssh.reuseRunningServer")(
+    function* (sessionId: string, stateKey: string) {
+      const check = yield* call(() =>
+        native.exec(
+          sessionId,
+          remoteReuseShellArgs(stateKey).join(" "),
+          buildRemoteReuseScript(runner),
+          REUSE_CHECK_TIMEOUT_MS,
+        ),
+      );
+      if (check.exitCode !== 0) return null;
+      const started = yield* decodeRemoteLaunchOutput(check.stdout);
+      const localPort = yield* call(() => native.forward(sessionId, started.remotePort));
+      return { started, localPort, answers: yield* answers(`http://127.0.0.1:${localPort}/`) };
+    },
+    Effect.orElseSucceed(() => null),
+  );
+
   const openTunnel = Effect.fn("mobile.ssh.openTunnel")(function* (
     target: DesktopSshEnvironmentTarget,
   ) {
@@ -122,6 +160,12 @@ export const makeSshGateway = Effect.fn("mobile.ssh.makeGateway")(function* (
         0,
         16,
       );
+      // Catgirl Code: a server already on record that answers is used as it is. The launch
+      // script spends seconds starting the server binary just to confirm that.
+      const reused = yield* reuseRunningServer(sessionId, stateKey);
+      if (reused !== null && reused.answers) {
+        return tunnelOf(sessionId, stateKey, reused.started, reused.localPort);
+      }
       const launch = yield* call(() =>
         native.exec(
           sessionId,
@@ -136,15 +180,11 @@ export const makeSshGateway = Effect.fn("mobile.ssh.makeGateway")(function* (
       const started = yield* decodeRemoteLaunchOutput(launch.stdout).pipe(
         Effect.mapError(() => remoteFailureError("start T3 Code on the host", launch.stdout)),
       );
-      const localPort = yield* call(() => native.forward(sessionId, started.remotePort));
-      return {
-        sessionId,
-        stateKey,
-        httpBaseUrl: `http://127.0.0.1:${localPort}/`,
-        wsBaseUrl: `ws://127.0.0.1:${localPort}/`,
-        remotePort: started.remotePort,
-        remoteServerKind: started.serverKind,
-      } satisfies Tunnel;
+      const localPort =
+        reused !== null && reused.started.remotePort === started.remotePort
+          ? reused.localPort
+          : yield* call(() => native.forward(sessionId, started.remotePort));
+      return tunnelOf(sessionId, stateKey, started, localPort);
     }).pipe(
       Effect.onError(() => Effect.promise(() => native.close(sessionId).catch(() => undefined))),
     );

@@ -100,13 +100,18 @@ export function shellErrorText(error: string, resolve: MFunctionType = mFallback
  * projections the server rebuilt, so drift grows with the age of the last server snapshot.
  */
 const CACHE_RESUME_MAX_AGE_MILLIS = 12 * 60 * 60 * 1000;
+// Catgirl Code: a socket resume that catches up renews that age, so a phone opened daily does not
+// download every machine's whole shell each time. The drift above still ends with a full
+// snapshot a week after the last one, and the renewal is saved at most hourly.
+const CACHE_FULL_SNAPSHOT_MAX_AGE_MILLIS = 7 * 24 * 60 * 60 * 1000;
+const CACHE_RESUME_RENEW_AFTER_MILLIS = 60 * 60 * 1000;
 
 // How long a ready socket waits for the early HTTP answer before it resumes held rows itself.
 // The supervisor's quick probe allows a live host the same time. A proxy that drops `/api`
 // without an answer would otherwise hold each connect for the full HTTP timeout.
 const EARLY_LOAD_GRACE = "3 seconds";
 
-type ShellOriginIdentity = Omit<Persistence.ShellCacheOrigin, "snapshotAt">;
+type ShellOriginIdentity = Omit<Persistence.ShellCacheOrigin, "snapshotAt" | "fullSnapshotAt">;
 
 interface ShellSubscription {
   readonly session: RpcSession;
@@ -157,7 +162,24 @@ function canResumeFrom(
 ): boolean {
   if (origin === undefined || identity === null) return false;
   const age = now - origin.snapshotAt;
-  return sameShellIdentity(origin, identity) && age >= 0 && age < CACHE_RESUME_MAX_AGE_MILLIS;
+  const fullAge = now - (origin.fullSnapshotAt ?? origin.snapshotAt);
+  return (
+    sameShellIdentity(origin, identity) &&
+    age >= 0 &&
+    age < CACHE_RESUME_MAX_AGE_MILLIS &&
+    fullAge < CACHE_FULL_SNAPSHOT_MAX_AGE_MILLIS
+  );
+}
+
+/** The origin a caught-up resume carries on to, when it is due a renewal. */
+function renewedOrigin(
+  origin: Persistence.ShellCacheOrigin | undefined,
+  identity: ShellOriginIdentity | null,
+  now: number,
+): Persistence.ShellCacheOrigin | undefined {
+  if (!canResumeFrom(origin, identity, now) || origin === undefined) return undefined;
+  if (now - origin.snapshotAt < CACHE_RESUME_RENEW_AFTER_MILLIS) return undefined;
+  return { ...origin, snapshotAt: now, fullSnapshotAt: origin.fullSnapshotAt ?? origin.snapshotAt };
 }
 
 type HttpShellOutcome =
@@ -325,6 +347,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     let next = initial;
     let receivedAuthoritativeSnapshot = false;
     let snapshotRequired = false;
+    let caughtUp = false;
     let deltas: Array<ShellStreamEvent> = [];
     const receivedAtMs = yield* Clock.currentTimeMillis;
     const flushDeltas = () => {
@@ -378,6 +401,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
       // Snapshots can reset the cursor; completion markers change the sync status.
       flushDeltas();
       if (item.kind === "synchronized") {
+        caughtUp = waiting;
         waiting = false;
         if (Option.isSome(next.snapshot)) {
           next = {
@@ -422,7 +446,15 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         identity === null ? undefined : { ...identity, snapshotAt: yield* Clock.currentTimeMillis };
       yield* Ref.set(origin, nextOrigin);
     }
-    if (next === initial) return;
+    const renewed =
+      caughtUp && !receivedAuthoritativeSnapshot && !snapshotRequired && !fromHttp
+        ? renewedOrigin(nextOrigin, identity, receivedAtMs)
+        : undefined;
+    if (renewed !== undefined) {
+      nextOrigin = renewed;
+      yield* Ref.set(origin, nextOrigin);
+    }
+    if (next === initial && renewed === undefined) return;
     if (pendingLinkIds !== undefined && Option.isSome(next.snapshot)) {
       pendingLinkRows = new Set(
         next.snapshot.value.threads.filter((thread) => pendingLinkIds.has(thread.id)),
@@ -434,8 +466,11 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         Option.some({ snapshot: next.snapshot.value, origin: nextOrigin }),
       );
     }
-    yield* SubscriptionRef.set(state, next);
-    if (next.snapshot !== initial.snapshot && Option.isSome(next.snapshot)) {
+    if (next !== initial) yield* SubscriptionRef.set(state, next);
+    if (
+      (next.snapshot !== initial.snapshot || renewed !== undefined) &&
+      Option.isSome(next.snapshot)
+    ) {
       yield* Queue.offer(persistence, next.snapshot.value);
     }
   });

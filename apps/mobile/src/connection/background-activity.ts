@@ -17,6 +17,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AppState } from "react-native";
 
 import * as MobileStorage from "../persistence/mobile-storage";
+import { connectionsSuspended } from "./background-pause";
 import {
   observeMobileBackgroundActivitySubscription,
   onRetainedMobileBackgroundScopesChange,
@@ -56,6 +57,8 @@ export const layerReporter = Layer.effectDiscard(
     let appState = AppState.currentState;
 
     const report = Effect.gen(function* () {
+      // Catgirl Code: nothing is connected while paused, and the lease runs out on its own.
+      if (connectionsSuspended()) return;
       const observedAtMs = yield* Clock.currentTimeMillis;
       const active = appState === "active";
       const entries = yield* SubscriptionRef.get(registry.entries);

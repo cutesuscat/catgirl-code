@@ -32,7 +32,13 @@ import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
-import { makeWsRpcProtocolClient, PING_TIMEOUT, type WsRpcProtocolClient } from "./protocol.ts";
+import {
+  makeWsRpcProtocolClient,
+  PING_TIMEOUT,
+  RELAXED_PING_INTERVAL,
+  RELAXED_PING_TIMEOUT,
+  type WsRpcProtocolClient,
+} from "./protocol.ts";
 import { NETWORK_BLOCKING_HINT, UNRESPONSIVE_HOST_HINT } from "../errors/network.ts";
 import type {
   ConnectionAttemptError,
@@ -73,6 +79,8 @@ export interface RpcSessionOptions {
   readonly providerCatalogsOnDemand?: boolean;
   readonly providerCatalogDigests?: boolean;
   readonly providerStatusDeltas?: boolean;
+  /** Catgirl Code: ping every 25 s rather than 5 s, for a phone's battery. */
+  readonly relaxedPings?: boolean;
 }
 
 export class RpcSessionFactory extends Context.Service<
@@ -136,7 +144,6 @@ function serverConfigReplayEvents(
 }
 
 const isSocketErrorReason = Schema.is(Socket.SocketErrorReason);
-const PING_TIMEOUT_SECONDS = Duration.toSeconds(PING_TIMEOUT);
 
 function mapSessionRpcError(
   error: InitialConfigError | ProbeError | ServerConfigSubscriptionError | ConnectionAttemptError,
@@ -183,6 +190,11 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
   options: RpcSessionOptions = {},
 ) {
   const webSocketConstructor = yield* Socket.WebSocketConstructor;
+  const pings =
+    options.relaxedPings === true
+      ? ({ pingInterval: RELAXED_PING_INTERVAL, pingTimeout: RELAXED_PING_TIMEOUT } as const)
+      : ({ pingTimeout: PING_TIMEOUT } as const);
+  const pingTimeoutSeconds = Duration.toSeconds(pings.pingTimeout);
   const serverConfigInput: ServerConfigSubscriptionInput = {
     ...(options.environmentThemes === true ? { environmentThemes: true } : {}),
     ...(options.usageLimitSources === true ? { usageLimitSources: true } : {}),
@@ -223,7 +235,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
             ? translatableDetail(
                 msg("{host} stopped responding for {seconds}s.", {
                   host: connection.label,
-                  seconds: String(PING_TIMEOUT_SECONDS),
+                  seconds: String(pingTimeoutSeconds),
                 }),
                 UNRESPONSIVE_HOST_HINT,
               )
@@ -264,7 +276,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     const layerProtocol = Layer.effect(
       RpcClient.Protocol,
       RpcClient.makeProtocolSocket({
-        pingTimeout: PING_TIMEOUT,
+        ...pings,
         retryTransientErrors: false,
         retryPolicy: Schedule.recurs(0),
         // RpcClient runs this before it fails the open requests.

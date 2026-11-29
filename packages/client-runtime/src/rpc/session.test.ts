@@ -163,6 +163,7 @@ const RpcRequest = Schema.TaggedStruct("Request", {
 });
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const isRpcRequest = Schema.is(RpcRequest);
+const isPing = Schema.is(Schema.TaggedStruct("Ping", {}));
 const encodeJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const encodeServerConfig = Schema.encodeSync(ServerConfig);
 const encodeServerConfigStreamEvent = Schema.encodeSync(ServerConfigStreamEvent);
@@ -450,6 +451,39 @@ describe("RpcSessionFactory", () => {
 
       expect(yield* session.inboundFrames).toBe(before + 1);
     }),
+  );
+
+  it.effect("pings every 25 seconds with relaxed pings, against effect's default 5", () =>
+    Effect.gen(function* () {
+      const pingsAfter = (options: RpcSession.RpcSessionOptions) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { factory, sockets } = yield* makeFactory(options);
+            const session = yield* factory.connect(PREPARED);
+            const readyFiber = yield* Effect.forkChild(session.ready);
+            const socket = yield* awaitSocket(sockets);
+            socket.open();
+            yield* completeInitialConfig(socket);
+            yield* Fiber.join(readyFiber);
+            const pings = () =>
+              socket.sent.map((message) => decodeJson(message)).filter(isPing).length;
+            const before = pings();
+            let answered = 0;
+            for (let second = 0; second < 50; second++) {
+              yield* TestClock.adjust("1 second");
+              // Every ping is answered, so the socket stays up.
+              while (pings() > before + answered) {
+                socket.serverMessage(encodeJson({ _tag: "Pong" }));
+                answered += 1;
+              }
+            }
+            return pings() - before;
+          }),
+        );
+
+      expect(yield* pingsAfter({ relaxedPings: true })).toBe(2);
+      expect(yield* pingsAfter({})).toBe(10);
+    }).pipe(Effect.provide(TestClock.layer())),
   );
 
   it.effect("closes the websocket when the session scope is released", () =>

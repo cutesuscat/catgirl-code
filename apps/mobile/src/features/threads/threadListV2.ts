@@ -42,7 +42,7 @@ import type { ThreadMoveAvailability } from "./threadOrder";
 
 import { relativeTime } from "../../lib/time";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
-import { m, type MessageResolver } from "../../i18n/messages";
+import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
 
 import {
   applyPendingThreadOrder,
@@ -92,10 +92,32 @@ export function resolveThreadListV2SnoozePresets(
   },
   resolve: MessageResolver = m,
 ): ReadonlyArray<SnoozePreset> {
-  return input.secondary === "snooze"
-    ? resolveSnoozePresets(new Date(input.now), presetOptions(input.presets), resolve)
-    : [];
+  if (input.secondary !== "snooze") return [];
+  // Catgirl Code: every row of a list asks with the same minute and settings, so they share
+  // one resolution instead of formatting the same labels once per row.
+  const last = lastSnoozePresets;
+  const locale = getActiveLocale();
+  if (
+    last !== null &&
+    last.now === input.now &&
+    last.presets === input.presets &&
+    last.resolve === resolve &&
+    last.locale === locale
+  ) {
+    return last.value;
+  }
+  const value = resolveSnoozePresets(new Date(input.now), presetOptions(input.presets), resolve);
+  lastSnoozePresets = { now: input.now, presets: input.presets, resolve, locale, value };
+  return value;
 }
+
+let lastSnoozePresets: {
+  readonly now: string;
+  readonly presets: ReadonlyArray<SnoozePresetSetting> | undefined;
+  readonly resolve: MessageResolver;
+  readonly locale: string;
+  readonly value: ReadonlyArray<SnoozePreset>;
+} | null = null;
 
 function presetOptions(presets: ReadonlyArray<SnoozePresetSetting> | undefined) {
   return presets ? { presets } : {};

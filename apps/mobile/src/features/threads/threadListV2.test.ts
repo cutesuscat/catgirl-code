@@ -29,6 +29,7 @@ import {
 import type { MenuAction } from "@react-native-menu/menu";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import type { MessageResolver } from "../../i18n/messages";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { makeRawThreadShell, makeThreadShellFixture } from "../../test-fixtures";
 import { threadJumpTarget } from "../keyboard/threadKeyboardShortcuts";
@@ -101,6 +102,23 @@ describe("resolveThreadListV2SnoozePresets", () => {
     );
     // The evening preset is gone by 19:15; a reading from 10:00 would still offer it.
     expect(presets.map((preset) => preset.id)).not.toContain("at:today:18:00");
+  });
+
+  it("resolves once for all rows that ask with the same minute and settings", () => {
+    const resolve = vi.fn((message: string) => message) as unknown as MessageResolver;
+    const minute = new Date(2026, 4, 8, 9, 0).toISOString();
+    const ask = (now: string) =>
+      resolveThreadListV2SnoozePresets({ secondary: "snooze", now, presets: undefined }, resolve);
+
+    const first = ask(minute);
+    const calls = vi.mocked(resolve).mock.calls.length;
+    expect(ask(minute)).toBe(first);
+    expect(ask(minute)).toBe(first);
+    expect(vi.mocked(resolve).mock.calls.length).toBe(calls);
+
+    const next = ask(new Date(2026, 4, 8, 9, 1).toISOString());
+    expect(next).not.toBe(first);
+    expect(vi.mocked(resolve).mock.calls.length).toBeGreaterThan(calls);
   });
 });
 

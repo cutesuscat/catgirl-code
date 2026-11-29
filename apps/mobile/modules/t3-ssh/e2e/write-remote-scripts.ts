@@ -7,8 +7,10 @@ import * as NodePath from "node:path";
 import {
   buildRemoteLaunchScript,
   buildRemotePairingScript,
+  buildRemoteReuseScript,
   buildRemoteStopScript,
   remoteLoginShellArgs,
+  remoteReuseShellArgs,
 } from "@t3tools/ssh/remoteScripts";
 
 const [outDir, archiveVersion] = process.argv.slice(2);
@@ -31,3 +33,8 @@ NodeFS.writeFileSync(
   buildRemotePairingScript(stateKey, runner),
 );
 NodeFS.writeFileSync(NodePath.join(outDir, "stop.sh"), buildRemoteStopScript(stateKey, null));
+NodeFS.writeFileSync(
+  NodePath.join(outDir, "reuse-command"),
+  remoteReuseShellArgs(stateKey).join(" "),
+);
+NodeFS.writeFileSync(NodePath.join(outDir, "reuse.sh"), buildRemoteReuseScript(runner));
