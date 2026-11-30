@@ -22,3 +22,5 @@ export * as Wakeups from "./wakeups.ts";
 export { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
 // Flat so consumers' inferred command types can name it.
 export { OutdatedHostUpdateError } from "./outdatedHostUpdate.ts";
+// Catgirl Code: connect environments in order of importance (mobile).
+export { ConnectOrdering, type ConnectOrderingShape, type ConnectRank } from "./connectQueue.ts";

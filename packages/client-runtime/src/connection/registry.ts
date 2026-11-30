@@ -40,6 +40,7 @@ import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentSupervisor from "./supervisor.ts";
 import * as ConnectionDriver from "./driver.ts";
 import * as ConnectionWakeups from "./wakeups.ts";
+import { ConnectOrdering, makeConnectQueue } from "./connectQueue.ts";
 import {
   PullRequestRoutingPermissions,
   pullRequestRoutingConnectionKey,
@@ -228,6 +229,13 @@ export const make = Effect.gen(function* () {
   const driver = yield* ConnectionDriver.ConnectionDriver;
   const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
+  // Catgirl Code: with an ordering (mobile), cold starts and resumes connect environments in
+  // order of importance instead of all at once.
+  const connectOrdering = yield* ConnectOrdering;
+  const connectQueue =
+    connectOrdering === undefined ? undefined : yield* makeConnectQueue(connectOrdering);
+  const beginConnectWave = (environmentIds: Iterable<EnvironmentId>) =>
+    connectQueue === undefined ? Effect.void : connectQueue.beginWave(environmentIds);
   const persistedTargets = yield* storage.list;
   const disabledEnvironmentIds = new Set(yield* storage.listDisabled);
   const loadRoute = Effect.fn("EnvironmentRegistry.loadRoute")(function* (
@@ -379,6 +387,7 @@ export const make = Effect.gen(function* () {
               entry.enabled &&
               entry.unsupportedReason === undefined &&
               !(yield* Ref.get(suspended)),
+            ...(connectQueue === undefined ? {} : { admit: connectQueue.admit(environmentId) }),
             learnRoutes: (input) => learnRoutes({ environmentId, ...input }),
           }).pipe(
             Effect.provideService(Connectivity.Connectivity, connectivity),
@@ -484,6 +493,7 @@ export const make = Effect.gen(function* () {
     if (yield* Ref.getAndSet(started, true)) {
       return;
     }
+    yield* beginConnectWave(persistedRoutesByEnvironment.keys());
     yield* Effect.forEach(
       persistedRoutesByEnvironment.keys(),
       (environmentId) =>
@@ -1162,6 +1172,23 @@ export const make = Effect.gen(function* () {
     Stream.runForEach((status) => SubscriptionRef.set(networkStatus, status)),
     Effect.forkScoped,
   );
+  if (connectQueue !== undefined) {
+    // A return to the app reconnects every session the OS dropped meanwhile; they queue too.
+    yield* wakeups.changes.pipe(
+      Stream.filter(ConnectionWakeups.shouldResubscribeAfterWakeup),
+      Stream.runForEach(() =>
+        Effect.gen(function* () {
+          const reconnecting: EnvironmentId[] = [];
+          for (const [environmentId, lease] of yield* SubscriptionRef.get(serviceScopes)) {
+            const { phase } = yield* SubscriptionRef.get(lease.supervisor.state);
+            if (phase !== "connected" && phase !== "available") reconnecting.push(environmentId);
+          }
+          yield* beginConnectWave(reconnecting);
+        }),
+      ),
+      Effect.forkScoped,
+    );
+  }
 
   const setCompatibility = Effect.fn("EnvironmentRegistry.setCompatibility")(function* (
     environmentId: EnvironmentId,
@@ -1209,6 +1236,7 @@ export const make = Effect.gen(function* () {
   const setSuspended = Effect.fn("EnvironmentRegistry.setSuspended")(function* (next: boolean) {
     if ((yield* Ref.getAndSet(suspended, next)) === next) return;
     const environmentIds = [...(yield* SubscriptionRef.get(serviceScopes)).keys()];
+    if (!next) yield* beginConnectWave(environmentIds);
     yield* Effect.forEach(
       environmentIds,
       (environmentId) =>

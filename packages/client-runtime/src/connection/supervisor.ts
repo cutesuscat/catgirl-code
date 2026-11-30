@@ -151,6 +151,11 @@ type EstablishmentEvent =
 
 export interface EnvironmentSupervisorOptions {
   readonly initiallyDesired?: boolean;
+  /**
+   * Catgirl Code: waits for this environment's turn before an attempt connects, and returns
+   * the effect that gives the turn back once the attempt is live or has failed.
+   */
+  readonly admit?: Effect.Effect<Effect.Effect<void>>;
   readonly learnRoutes?: (input: {
     readonly activeRoute: ConnectionRoute;
     readonly reported: ReadonlyArray<ReportedEndpoint>;
@@ -960,6 +965,30 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   ) {
     const switchingTo = yield* Ref.get(preferredRouteId);
     yield* SubscriptionRef.set(prepared, Option.none());
+    let releaseTurn: Effect.Effect<void> = Effect.void;
+    if (options?.admit !== undefined) {
+      // A waiting environment reads as connecting, like one that is preparing, and its
+      // setup timeout starts only once its turn comes.
+      yield* setState(
+        connectingState(yield* Ref.get(intent), nextGeneration, attempt, lastFailure),
+      );
+      const turn = yield* Effect.raceFirst(
+        options.admit.pipe(Effect.map((release) => ({ _tag: "Admitted", release }) as const)),
+        waitForEstablishmentInterrupt(ignoreOffline).pipe(
+          Effect.map((resetRetry) => ({ _tag: "Interrupted", resetRetry }) as const),
+        ),
+      );
+      if (turn._tag === "Interrupted") {
+        return {
+          _tag: "Interrupted",
+          established: false,
+          stable: false,
+          resetRetry: turn.resetRetry,
+        } satisfies AttemptOutcome;
+      }
+      releaseTurn = turn.release;
+      yield* Effect.addFinalizer(() => turn.release);
+    }
     const synchronizedRoutes = yield* Ref.make(0);
     const establishment = yield* Effect.raceAllFirst([
       Effect.exit(
@@ -1012,6 +1041,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         }
       }),
     ]);
+    yield* releaseTurn;
 
     if (establishment._tag === "Interrupted") {
       return {

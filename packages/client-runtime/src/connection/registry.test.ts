@@ -14,6 +14,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Scheduler from "effect/Scheduler";
@@ -21,6 +22,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Tracer from "effect/Tracer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as TokenStore from "../authorization/tokenStore.ts";
@@ -66,6 +68,7 @@ import * as RpcSession from "../rpc/session.ts";
 import * as EnvironmentSupervisor from "./supervisor.ts";
 import * as ConnectionWakeups from "./wakeups.ts";
 import { watchDiscoveredCompatibility } from "./layer.ts";
+import { ConnectOrdering, type ConnectRank } from "./connectQueue.ts";
 import * as RelayEnvironmentDiscovery from "../relay/discovery.ts";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import { runDesktopCommitWithReconnectObserver } from "../state/server.ts";
@@ -1247,6 +1250,143 @@ describe("EnvironmentRegistry", () => {
           }
         }).pipe(Effect.provide(harness.layer));
       }),
+  );
+
+  it.effect("connects in the client's order of importance, two of the rest at a time", () =>
+    Effect.gen(function* () {
+      const [third, fourth] = [3, 4].map(
+        (n) =>
+          new RelayConnectionTarget({
+            environmentId: EnvironmentId.make(`environment-relay-${n}`),
+            label: `Relay environment ${n}`,
+          }),
+      );
+      const targets = [RELAY_TARGET, SECOND_RELAY_TARGET, third!, fourth!];
+      const gates = new Map<EnvironmentId, Deferred.Deferred<void>>();
+      for (const target of targets) gates.set(target.environmentId, yield* Deferred.make<void>());
+      const started = yield* Queue.unbounded<EnvironmentId>();
+      const harness = yield* makeHarness(targets, [], [], {
+        beforeSessionConnect: (environmentId) =>
+          Queue.offer(started, environmentId).pipe(
+            Effect.andThen(Deferred.await(gates.get(environmentId)!)),
+          ),
+      });
+      // The screen shows the fourth; among the rest, the second had the newest activity.
+      const ranks = new Map<EnvironmentId, ConnectRank>([
+        [fourth!.environmentId, { tier: 0, recency: 0 }],
+        [SECOND_RELAY_TARGET.environmentId, { tier: 2, recency: 30 }],
+        [third!.environmentId, { tier: 2, recency: 20 }],
+        [RELAY_TARGET.environmentId, { tier: 2, recency: 10 }],
+      ]);
+      const layer = harness.layer.pipe(
+        Layer.provide(
+          Layer.succeed(ConnectOrdering, {
+            rank: (environmentId) => ranks.get(environmentId)!,
+            ready: Effect.void,
+            changes: Stream.never,
+          }),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        yield* registry.start;
+        const first = [yield* Queue.take(started), yield* Queue.take(started)];
+        expect([...first].sort()).toEqual(
+          [fourth!.environmentId, SECOND_RELAY_TARGET.environmentId].sort(),
+        );
+        // The others wait quietly, as connecting.
+        const waiting = yield* registry.state(RELAY_TARGET.environmentId);
+        expect(waiting.phase).toBe("connecting");
+        expect(waiting.lastFailure).toBeNull();
+
+        yield* Deferred.succeed(gates.get(fourth!.environmentId)!, undefined);
+        expect(yield* Queue.take(started)).toBe(third!.environmentId);
+        yield* Deferred.succeed(gates.get(SECOND_RELAY_TARGET.environmentId)!, undefined);
+        expect(yield* Queue.take(started)).toBe(RELAY_TARGET.environmentId);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("queues the reconnects of a resume as well", () =>
+    Effect.gen(function* () {
+      const third = new RelayConnectionTarget({
+        environmentId: EnvironmentId.make("environment-relay-3"),
+        label: "Relay environment 3",
+      });
+      const targets = [RELAY_TARGET, SECOND_RELAY_TARGET, third];
+      const started = yield* Queue.unbounded<EnvironmentId>();
+      const hold = yield* Ref.make(false);
+      const gate = yield* Deferred.make<void>();
+      const harness = yield* makeHarness(targets, [], [], {
+        beforeSessionConnect: (environmentId) =>
+          Queue.offer(started, environmentId).pipe(
+            Effect.andThen(
+              Ref.get(hold).pipe(
+                Effect.flatMap((held) => (held ? Deferred.await(gate) : Effect.void)),
+              ),
+            ),
+          ),
+      });
+      const layer = harness.layer.pipe(
+        Layer.provide(
+          Layer.succeed(ConnectOrdering, {
+            rank: (environmentId) => ({
+              tier: 2,
+              recency: environmentId === third.environmentId ? 30 : 0,
+            }),
+            ready: Effect.void,
+            changes: Stream.never,
+          }),
+        ),
+      );
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        yield* registry.start;
+        for (const _ of targets) yield* Queue.take(started);
+        for (const target of targets) {
+          yield* awaitConnectionState(
+            registry,
+            target.environmentId,
+            (state) => state.phase === "connected",
+          );
+        }
+        yield* registry.setSuspended(true);
+        yield* Ref.set(hold, true);
+        yield* TestClock.adjust("5 seconds");
+        yield* registry.setSuspended(false);
+        const first = [yield* Queue.take(started), yield* Queue.take(started)];
+        expect(first).toContain(third.environmentId);
+        expect(yield* Queue.size(started)).toBe(0);
+        yield* Deferred.succeed(gate, undefined);
+        yield* Queue.take(started);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("connects every environment at once without an ordering", () =>
+    Effect.gen(function* () {
+      const third = new RelayConnectionTarget({
+        environmentId: EnvironmentId.make("environment-relay-3"),
+        label: "Relay environment 3",
+      });
+      const started = yield* Queue.unbounded<EnvironmentId>();
+      const harness = yield* makeHarness([RELAY_TARGET, SECOND_RELAY_TARGET, third], [], [], {
+        // No connect finishes, so all three can only start side by side.
+        beforeSessionConnect: (environmentId) =>
+          Queue.offer(started, environmentId).pipe(Effect.andThen(Effect.never)),
+      });
+      yield* Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        yield* registry.start;
+        const all = [
+          yield* Queue.take(started),
+          yield* Queue.take(started),
+          yield* Queue.take(started),
+        ];
+        expect(new Set(all).size).toBe(3);
+      }).pipe(Effect.provide(harness.layer));
+    }),
   );
 
   it.effect("resuming leaves a switched-off environment off", () =>
