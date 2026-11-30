@@ -64,4 +64,17 @@ if [[ "$publish" == --publish ]]; then
   trap 'gh workflow enable "$workflow" -R "$repo"; rm -rf "$work"' EXIT
   gh release edit "$tag" -R "$repo" --draft=false --latest
   echo "published $tag"
+  # GitHub can deliver the tag's push event after the workflow is enabled again (v0.1.13001
+  # queued a rebuild that way). Wait, enable, then cancel any run the tag started.
+  sleep 30
+  gh workflow enable "$workflow" -R "$repo"
+  trap 'rm -rf "$work"' EXIT
+  for _ in 1 2 3 4 5 6; do
+    sleep 10
+    gh run list -R "$repo" --workflow "$workflow" --event push --branch "$tag" \
+      --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' |
+      while read -r run; do
+        gh run cancel "$run" -R "$repo" && echo "cancelled the rebuild $run that the tag started"
+      done
+  done
 fi
