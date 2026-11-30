@@ -3,6 +3,7 @@ export const SETTINGS_PAGE_TARGETS = [
   "SettingsEnvironments",
   "SettingsNotifications",
   "SettingsSsh",
+  "SettingsStayConnected",
   "SettingsClientCertificate",
   "SettingsConnectService",
   "SettingsExport",

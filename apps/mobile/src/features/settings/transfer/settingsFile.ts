@@ -51,6 +51,7 @@ export const PREFERENCE_LABELS = {
   connectDevicesSeenThrough: null,
   composerEnterBehavior: "Return key in the composer",
   followUpBehavior: "Follow-up behavior",
+  stayConnected: "Stay connected in the background",
   language: "Language",
   microphones: "Microphone order",
   projectGroupingEnabled: "Project grouping",

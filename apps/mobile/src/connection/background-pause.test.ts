@@ -22,6 +22,27 @@ vi.mock("react-native", () => ({
   },
 }));
 
+const stay = vi.hoisted(() => ({
+  holding: false,
+  released: 0,
+  listeners: new Set<(reason: string) => void>(),
+  end(reason: string) {
+    for (const listener of stay.listeners) listener(reason);
+  },
+}));
+
+vi.mock("./stay-connected-native", () => ({
+  stayConnectedHolding: () => stay.holding,
+  releaseStayConnected: () => {
+    stay.released += 1;
+    stay.holding = false;
+  },
+  onStayConnectedEnd: (listener: (reason: string) => void) => {
+    stay.listeners.add(listener);
+    return () => stay.listeners.delete(listener);
+  },
+}));
+
 import { BACKGROUND_GRACE_MS, connectionsSuspended, layer } from "./background-pause";
 
 function harness() {
@@ -83,6 +104,52 @@ describe("background pause", () => {
         yield* settle;
 
         expect(calls).not.toContain(true);
+      }),
+    ),
+  );
+
+  it.effect("leaves the connections to a stay-connected window, which ends them", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { calls, build } = harness();
+        yield* build;
+        stay.holding = true;
+        stay.released = 0;
+
+        appState.emit("background");
+        yield* settle;
+        yield* TestClock.adjust(`${BACKGROUND_GRACE_MS * 3} millis`);
+        yield* settle;
+        expect(calls).toEqual([]);
+
+        stay.end("time");
+        yield* settle;
+        expect(calls).toEqual([true]);
+        expect(connectionsSuspended()).toBe(true);
+        expect(stay.released).toBe(1);
+
+        appState.emit("active");
+        yield* settle;
+        expect(calls).toEqual([true, false]);
+      }),
+    ),
+  );
+
+  it.effect("falls back to the grace when the service could not start", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { calls, build } = harness();
+        yield* build;
+        stay.holding = false;
+
+        appState.emit("background");
+        yield* settle;
+        stay.end("failed");
+        yield* settle;
+        expect(calls).toEqual([]);
+        yield* TestClock.adjust(`${BACKGROUND_GRACE_MS} millis`);
+        yield* settle;
+        expect(calls).toEqual([true]);
       }),
     ),
   );

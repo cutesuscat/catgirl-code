@@ -27,6 +27,12 @@ import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { sshNative } from "../../connection/ssh/native";
 import { clientCertificatesAvailable } from "../../lib/clientCertificates";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
+import { stayConnectedAvailable } from "../../connection/stay-connected-native";
+import { DEFAULT_STAY_CONNECTED_MODE } from "../../lib/stayConnected";
+import { mobilePreferencesAtom } from "../../state/preferences";
+import { stayConnectedOptionLabel } from "./SettingsStayConnectedRouteScreen";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -117,6 +123,7 @@ function ConfiguredSettingsRouteScreen() {
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const { user } = useUser();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const stayConnectedRows = useStayConnectedRows();
   const accountLabel = !isLoaded
     ? gt("Checking")
     : !isSignedIn
@@ -141,6 +148,7 @@ function ConfiguredSettingsRouteScreen() {
           label: gt("Notifications"),
           target: "SettingsNotifications",
         },
+        ...stayConnectedRows,
         ...sshRows(gt),
         connectServiceRow(gt("T3 Connect service")),
       ]}
@@ -151,15 +159,37 @@ function ConfiguredSettingsRouteScreen() {
 function LocalSettingsRouteScreen() {
   const gt = useGT();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const stayConnectedRows = useStayConnectedRows();
   return (
     <SettingsList
       connections={[
         environmentsRow(gt("Environments"), Object.keys(savedConnectionsById).length),
+        ...stayConnectedRows,
         ...sshRows(gt),
         connectServiceRow(gt("T3 Connect service")),
       ]}
     />
   );
+}
+
+// Catgirl Code: Android keeps connections through a foreground service; iOS has none.
+function useStayConnectedRows(): readonly SettingsListRow[] {
+  const gt = useGT();
+  const m = useMessages();
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  if (!stayConnectedAvailable) return [];
+  const mode = AsyncResult.isSuccess(preferences)
+    ? (preferences.value.stayConnected ?? DEFAULT_STAY_CONNECTED_MODE)
+    : DEFAULT_STAY_CONNECTED_MODE;
+  return [
+    {
+      id: "SettingsStayConnected",
+      icon: "wifi",
+      label: gt("Stay connected"),
+      value: m(stayConnectedOptionLabel(mode)),
+      target: "SettingsStayConnected",
+    },
+  ];
 }
 
 const sshRows = (gt: ReturnType<typeof useGT>): readonly SettingsListRow[] => [

@@ -33,6 +33,12 @@ const SETTINGS_SEARCH_TERMS = {
     msg("live activity", { $context: "settings search keyword" }),
     msg("agent activity", { $context: "settings search keyword" }),
   ],
+  SettingsStayConnected: [
+    msg("background", { $context: "settings search keyword" }),
+    msg("keep alive", { $context: "settings search keyword" }),
+    msg("reconnect", { $context: "settings search keyword" }),
+    msg("battery", { $context: "settings search keyword" }),
+  ],
   SettingsClientCertificate: [
     "mtls",
     msg("client certificate", { $context: "settings search keyword" }),

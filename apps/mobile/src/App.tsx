@@ -87,6 +87,7 @@ import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectD
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
 import { setConnectScreenPathname } from "./connection/connect-ordering";
 import { installConnectOrderingSources } from "./connection/connect-ordering-sources";
+import { installStayConnected } from "./connection/stay-connected";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
   launchSplashHomeRowsPending,
@@ -219,6 +220,7 @@ const appServiceDisposers = [
   installAppearanceRuntime(),
   installSubscriptionUsageRefresh(),
   installConnectOrderingSources(),
+  installStayConnected(),
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
   installComposerAttachmentUploads(),

@@ -5,10 +5,16 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { AppState } from "react-native";
 
+import {
+  onStayConnectedEnd,
+  releaseStayConnected,
+  stayConnectedHolding,
+} from "./stay-connected-native";
+
 /**
- * Catgirl Code: how long connections stay up once the app is in the background, so a quick app
- * switch comes back live. After that every connection and SSH session closes until the app is
- * active again; notifications come through the relay, not these sockets.
+ * Catgirl Code: how long connections stay up in the background before every connection and SSH
+ * session closes (notifications come through the relay). With "Stay connected" on (Android), a
+ * foreground service holds them instead, and the end of its window closes them.
  */
 export const BACKGROUND_GRACE_MS = 60_000;
 
@@ -19,10 +25,12 @@ export function connectionsSuspended(): boolean {
   return suspended;
 }
 
+type BackgroundChange = "active" | "background" | "window-ended";
+
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-    const changes = yield* Queue.sliding<"active" | "background">(1);
+    const changes = yield* Queue.sliding<BackgroundChange>(1);
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         AppState.addEventListener("change", (state) => {
@@ -36,20 +44,31 @@ export const layer = Layer.effectDiscard(
       ),
       (subscription) => Effect.sync(() => subscription.remove()),
     );
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        onStayConnectedEnd((reason) => {
+          // A service that could not start leaves the grace below in charge.
+          if (reason !== "failed") Queue.offerUnsafe(changes, "window-ended");
+        }),
+      ),
+      (remove) => Effect.sync(remove),
+    );
+    const suspend = Effect.sync(() => {
+      suspended = true;
+    }).pipe(Effect.andThen(registry.setSuspended(true)));
     // A return to the foreground interrupts the pending pause.
     yield* Stream.fromQueue(changes).pipe(
-      Stream.switchMap((state) =>
+      Stream.switchMap((change) =>
         Stream.fromEffect(
-          state === "active"
+          change === "active"
             ? registry.setSuspended(false)
-            : Effect.sleep(`${BACKGROUND_GRACE_MS} millis`).pipe(
-                Effect.andThen(
-                  Effect.sync(() => {
-                    suspended = true;
-                  }),
+            : change === "window-ended"
+              ? suspend.pipe(Effect.ensuring(Effect.sync(releaseStayConnected)))
+              : Effect.sleep(`${BACKGROUND_GRACE_MS} millis`).pipe(
+                  Effect.andThen(
+                    Effect.suspend(() => (stayConnectedHolding() ? Effect.void : suspend)),
+                  ),
                 ),
-                Effect.andThen(registry.setSuspended(true)),
-              ),
         ),
       ),
       Stream.runDrain,
