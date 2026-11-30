@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <application>
+    <!-- Sideloaded, not on Play: specialUse, which has no daily limit, rather than dataSync. -->
+    <service
+      android:name=".StayConnectedService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Keeps the user's SSH and WebSocket connections to their own machines open for a time they choose after they leave the app, so returning to it does not reconnect every machine." />
+    </service>
+    <receiver android:name=".StayConnectedDisconnectReceiver" android:exported="false" />
+  </application>
+</manifest>
