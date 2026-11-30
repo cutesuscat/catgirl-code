@@ -315,7 +315,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 
     it.effect("still reads the older T3CODE_POSTHOG_* names, under the newer ones", () =>
       Effect.gen(function* () {
-        const older = { T3CODE_POSTHOG_HOST: "https://old.example/", T3CODE_POSTHOG_KEY: "phc_old" };
+        const older = {
+          T3CODE_POSTHOG_HOST: "https://old.example/",
+          T3CODE_POSTHOG_KEY: "phc_old",
+        };
         assert.deepEqual((yield* run(older)).sent, [
           { url: "https://old.example/batch/", apiKey: "phc_old", events: 1 },
         ]);
