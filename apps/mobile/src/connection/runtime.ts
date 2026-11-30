@@ -14,6 +14,7 @@ import * as Runtime from "../lib/runtime";
 import { appAtomRegistry } from "../state/atom-registry";
 import * as BackgroundActivity from "./background-activity";
 import * as BackgroundPause from "./background-pause";
+import * as ConnectOrdering from "./connect-ordering";
 import * as ConnectionPlatform from "./platform";
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
@@ -34,7 +35,8 @@ type ConnectionLayerSource =
   | typeof ConnectionPlatform.layer
   | typeof BackgroundActivity.layerObserver
   | typeof BackgroundActivity.layerReporter
-  | typeof BackgroundPause.layer;
+  | typeof BackgroundPause.layer
+  | typeof ConnectOrdering.layer;
 
 const layerProvidedClientConnection = layerSnapshotLoader.pipe(
   Layer.provideMerge(
@@ -52,6 +54,8 @@ const layerProvidedClientConnection = layerSnapshotLoader.pipe(
       Runtime.layer,
       layerProvidedConnectionPlatform,
       BackgroundActivity.layerObserver,
+      // Catgirl Code: cold starts and resumes connect machines in order of importance.
+      ConnectOrdering.layer,
     ),
   ),
 );
