@@ -5,6 +5,7 @@ import {
   type CatPetSettings,
   type CatPetStatus,
 } from "@t3tools/contracts";
+import { CATGIRL_RELEASE_REPOSITORY } from "@t3tools/shared/catgirlRelease";
 import { CAT_PET_SIZE_LABELS, catPetDisplayWidth } from "@t3tools/shared/catPetSprite";
 import { useGT } from "gt-react";
 import { type CSSProperties, useEffect, useState } from "react";
@@ -20,6 +21,9 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+
+/** More pets to add, and how to make one: `docs/pets` in the repository. */
+const CAT_PET_GALLERY_URL = `https://github.com/${CATGIRL_RELEASE_REPOSITORY}/tree/main/docs/pets`;
 
 function Choice<T extends string>(props: {
   readonly label: string;
@@ -471,7 +475,19 @@ export function CatPetSettingsSection() {
           />
           <SettingsRow
             title="Custom pets"
-            description="Load Codex-format pets from ~/.catcode/pets and ~/.codex/pets."
+            description={
+              <>
+                Load pets from ~/.catcode/pets and ~/.codex/pets.{" "}
+                <a
+                  className="underline underline-offset-2 hover:text-foreground"
+                  href={CAT_PET_GALLERY_URL}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  More pets, and how to make one
+                </a>
+              </>
+            }
             control={
               <Toggle
                 label="Load custom pets"

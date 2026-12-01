@@ -62,26 +62,29 @@ describe("CatPetSettings", () => {
       petPicked: true,
     });
     expect(decodePetSettings({ petId: "marmalade", petPicked: true })).toMatchObject({
-      petId: "marmalade",
+      petId: "catcode:marmalade",
       petPicked: true,
     });
     expect(decodePetSettings({ petId: "meowtase", petPicked: true }).petPicked).toBe(true);
   });
 
-  it("bundles the three site catgirls beside the vector pets, with Meowtase the default", () => {
-    expect(BUILT_IN_CAT_PET_IDS).toEqual([
-      "marmalade",
-      "clementine",
-      "cinnamon",
-      "meowtase",
-      "zoomiase",
-      "napase",
-    ]);
+  it("bundles the three site catgirls and Clementine, with Meowtase the default", () => {
+    expect(BUILT_IN_CAT_PET_IDS).toEqual(["meowtase", "zoomiase", "napase", "clementine"]);
     expect(BUILT_IN_CAT_PET_IDS).toContain(DEFAULT_CAT_PET_SETTINGS.petId);
     expect(decodePetSettings({ petId: "napase" })).toMatchObject({
       petId: "napase",
       petPicked: true,
     });
+  });
+
+  it("points a pick of a pet that moved to the pets page at her ~/.catcode/pets folder", () => {
+    expect(decodePetSettings({ petId: "cinnamon", petPicked: true })).toMatchObject({
+      petId: "catcode:cinnamon",
+      petPicked: true,
+    });
+    expect(decodePetSettings({ petId: "catcode:cinnamon", petPicked: true }).petId).toBe(
+      "catcode:cinnamon",
+    );
   });
 
   it("moves the first build's sizes onto the slider's stops and saves the new ones", () => {

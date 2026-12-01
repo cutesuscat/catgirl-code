@@ -120,8 +120,8 @@ describe("loadCatPetFolder", () => {
 describe("listCatPets", () => {
   it("lists built-in pets, then custom folders that load, skipping broken ones", async () => {
     const builtIn = memoryFiles({
-      "pets/marmalade/pet.json": json(ours()),
-      "pets/marmalade/sheet.webp": webpLossless(1536, 1664),
+      "pets/clementine/pet.json": json({ ...ours(), id: "clementine" }),
+      "pets/clementine/sheet.webp": webpLossless(1536, 1664),
     });
     const custom = memoryFiles({
       "home/.codex/pets/dewey/pet.json": json({ displayName: "Dewey" }),
@@ -135,9 +135,9 @@ describe("listCatPets", () => {
       customRoots: [{ path: "home/.codex/pets", source: "codex" }],
       onSkip: (folder) => skipped.push(folder),
     });
-    expect(pets.map((pet) => pet.id)).toEqual(["marmalade", "codex:dewey"]);
+    expect(pets.map((pet) => pet.id)).toEqual(["clementine", "codex:dewey"]);
     expect(skipped).toContain("home/.codex/pets/broken");
-    expect(skipped).toContain("clementine");
+    expect(skipped).toContain("meowtase");
   });
 });
 

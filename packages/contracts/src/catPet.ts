@@ -3,17 +3,15 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** The pets bundled with the app, under `apps/web/public/pets/<id>/`. */
-export const BUILT_IN_CAT_PET_IDS = [
-  "marmalade",
-  "clementine",
-  "cinnamon",
-  "meowtase",
-  "zoomiase",
-  "napase",
-] as const;
+export const BUILT_IN_CAT_PET_IDS = ["meowtase", "zoomiase", "napase", "clementine"] as const;
 const DEFAULT_CAT_PET_ID = "meowtase";
 /** Pets that were once the default. Stored but never picked, they follow today's default. */
 const PAST_DEFAULT_CAT_PET_IDS: readonly string[] = ["marmalade"];
+/**
+ * Once built in, now on the pets page (docs/pets) to add to ~/.catcode/pets: a pick of one
+ * becomes that folder, so she comes back when it is added (and the default shows until then).
+ */
+const MOVED_OUT_CAT_PET_IDS: readonly string[] = ["marmalade", "cinnamon"];
 
 /** The size slider's stops, smallest first. */
 export const CAT_PET_SIZES = ["xs", "s", "m", "l", "xl"] as const;
@@ -84,12 +82,16 @@ export const CatPetSettings = CatPetSettingsFields.pipe(
   Schema.decodeTo(
     Schema.toType(CatPetSettingsFields),
     SchemaTransformation.transform({
-      decode: (settings) =>
-        settings.petPicked || settings.petId === DEFAULT_CAT_PET_ID
-          ? settings
-          : PAST_DEFAULT_CAT_PET_IDS.includes(settings.petId)
-            ? { ...settings, petId: DEFAULT_CAT_PET_ID }
-            : { ...settings, petPicked: true },
+      decode: (settings) => {
+        if (!settings.petPicked && PAST_DEFAULT_CAT_PET_IDS.includes(settings.petId)) {
+          return { ...settings, petId: DEFAULT_CAT_PET_ID };
+        }
+        const picked = settings.petPicked || settings.petId !== DEFAULT_CAT_PET_ID;
+        const petId = MOVED_OUT_CAT_PET_IDS.includes(settings.petId)
+          ? `catcode:${settings.petId}`
+          : settings.petId;
+        return { ...settings, petId, petPicked: picked };
+      },
       encode: (settings) => settings,
     }),
   ),
