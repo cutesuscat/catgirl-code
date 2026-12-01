@@ -80,8 +80,6 @@ export interface CatPetDebugOverride {
   readonly panel?: CatPetPanel;
   readonly snapshot?: unknown;
   readonly appClosed?: boolean;
-  /** Pops up a note about this thread of the snapshot (by index), as a finished run would. */
-  readonly toast?: number;
 }
 
 const DRAG_THRESHOLD = 4;
@@ -263,14 +261,12 @@ export class CatPetController {
 
   setDebug(override: CatPetDebugOverride): void {
     const hadPanel = this.debug.panel !== undefined;
-    const hadToast = this.debug.toast;
     this.debug = override;
     if (override.panel !== undefined) this.panel = override.panel;
     else if (hadPanel) this.panel = "none";
-    if (override.toast !== undefined && override.toast !== hadToast) {
-      const thread = this.snapshotForPage()?.threads[override.toast];
-      if (thread !== undefined) this.showToast(thread);
-    }
+    // A forced snapshot pops up and expires finishes as a real one does.
+    const forced = this.sourceSnapshot();
+    if (override.snapshot !== undefined && forced !== null) this.noticeChanges(forced);
     this.update();
   }
 
@@ -313,7 +309,7 @@ export class CatPetController {
     }
     this.lastCelebrateSeq = snapshot.celebrateSeq;
     this.snapshot = snapshot;
-    this.noticeChanges(snapshot);
+    if (this.debug.snapshot === undefined) this.noticeChanges(snapshot);
     this.update();
   }
 
@@ -423,15 +419,20 @@ export class CatPetController {
     this.update();
   }
 
-  private snapshotForPage(): CatPetSnapshot | null {
-    let snapshot = this.snapshot;
+  /** The app window's snapshot, or the one a dev-only override forces. */
+  private sourceSnapshot(): CatPetSnapshot | null {
     if (this.debug.snapshot !== undefined) {
       try {
-        snapshot = decodeSnapshot(this.debug.snapshot);
+        return decodeSnapshot(this.debug.snapshot);
       } catch (error) {
         this.deps.log("cat pet debug snapshot rejected", error);
       }
     }
+    return this.snapshot;
+  }
+
+  private snapshotForPage(): CatPetSnapshot | null {
+    const snapshot = this.sourceSnapshot();
     if (snapshot === null) return null;
     const threads = snapshot.threads.filter(
       (thread) =>
@@ -456,7 +457,7 @@ export class CatPetController {
     if (this.doneTimer !== null) clearTimeout(this.doneTimer);
     this.doneTimer = null;
     const listed = new Set(
-      (this.snapshot?.threads ?? [])
+      (this.sourceSnapshot()?.threads ?? [])
         .filter((thread) => thread.kind === "done")
         .map((thread) => `${thread.environmentId}:${thread.threadId}`),
     );
