@@ -87,13 +87,15 @@ body.list #bar .chev svg { transform: rotate(180deg); }
   border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow); }
 body.list #list { display: block; }
 #list { padding: 4px; }
+/* The slot leaves room for the open pill's shadow; the list tucks up closer than that. */
+#list[data-below] { margin-top: -10px; }
 .row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 10px;
   cursor: pointer; }
 .row:hover { background: var(--press); }
 .row .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: 12.5px; }
 .row .title.word { color: var(--muted); }
-.row .machine { flex: none; max-width: 76px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+.row .machine { flex: none; max-width: 72px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   color: var(--muted); font-size: 11px; }
 .badge { flex: none; width: 16px; height: 16px; border-radius: 50%; color: var(--on-dot); display: flex;
   align-items: center; justify-content: center; }
@@ -110,8 +112,8 @@ body.list #list { display: block; }
 #toast { --lift: 0px; height: 34px; padding: 0 12px 0 9px; align-items: center; gap: 7px; cursor: pointer;
   border-radius: 17px; opacity: 0; transform: translateY(calc(var(--lift) - 4px));
   transition: opacity 180ms ease-out, transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-#toast[data-below] { --lift: -40px; }
-body.pill-open #toast[data-below] { --lift: 0px; }
+#toast[data-below] { --lift: -38px; }
+body.pill-open #toast[data-below] { --lift: -10px; }
 body.toast #toast { display: flex; }
 body.toast.toast-in #toast { opacity: 1; transform: translateY(var(--lift)); }
 body.toast.toast-in #toast.fading { opacity: 0; transition: opacity 280ms ease-in; }

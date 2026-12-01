@@ -379,6 +379,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (render.panel === "list") {
       buildList(render.snapshot);
       placeCard(list, render, true);
+      list.toggleAttribute("data-below", render.layout.card?.placement === "below");
     }
     showToast(render);
     settleOpen();

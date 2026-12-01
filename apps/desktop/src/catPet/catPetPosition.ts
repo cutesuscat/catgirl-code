@@ -147,7 +147,7 @@ const CAT_PET_PILL_ZONE = 60;
 /** The widest the opened pill gets, so a card beside her clears it. */
 const CAT_PET_PILL_MAX_WIDTH = 120;
 /** The task list and the pop-up, with room for their shadow. */
-export const CAT_PET_CARD_WIDTH = 256;
+export const CAT_PET_CARD_WIDTH = 288;
 const GAP = 4;
 
 /**
