@@ -44,15 +44,22 @@ it("turns the pet on and slides its size and opacity, keeping the other fields",
   await expect.element(screen.getByText("20%")).toBeVisible();
 
   screen
-    .getByRole("switch", { name: "Show thread titles in the pet's bubble" })
+    .getByRole("switch", { name: "Show thread titles in the pet's task list" })
     .element()
     .dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await vi.waitFor(() => expect(getClientSettings().catPet.showTitles).toBe(false));
+
+  // Task pop-ups are on until she turns them off.
+  const popups = screen.getByRole("switch", { name: "Show task pop-ups" });
+  await expect.element(popups).toBeChecked();
+  popups.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await vi.waitFor(() => expect(getClientSettings().catPet.taskPopups).toBe(false));
   expect(getClientSettings().catPet).toMatchObject({
     enabled: true,
     size: "xs",
     opacity: 20,
     petId: "meowtase",
     petPicked: false,
+    clickAction: "app",
   });
 });

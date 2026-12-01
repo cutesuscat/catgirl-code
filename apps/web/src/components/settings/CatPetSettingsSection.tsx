@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Catgirl Code setting, English only: upstream's catalogs stay untouched */
+/* oxlint-disable t3code/no-untranslated-copy -- Catgirl Code setting: its first rows are English only, and newer rows go through GT */
 import {
   CAT_PET_SIZES,
   DEFAULT_CAT_PET_SETTINGS,
@@ -6,6 +6,7 @@ import {
   type CatPetStatus,
 } from "@t3tools/contracts";
 import { CAT_PET_SIZE_LABELS, catPetDisplayWidth } from "@t3tools/shared/catPetSprite";
+import { useGT } from "gt-react";
 import { type CSSProperties, useEffect, useState } from "react";
 
 import { CatPetSprite } from "../../catPet/CatPetSprite";
@@ -214,6 +215,7 @@ const placementText = (status: CatPetStatus | null, settings: CatPetSettings) =>
 
 /** The desktop pet: Settings > Appearance > Pet. */
 export function CatPetSettingsSection() {
+  const gt = useGT();
   const settings = useClientSettings((s) => s.catPet);
   const [checked, setChecked] = useState<{ key: string; status: CatPetStatus } | null>(null);
   const statusKey = JSON.stringify(settings);
@@ -302,7 +304,7 @@ export function CatPetSettingsSection() {
       />
       <SettingsRow
         title="Opacity"
-        description="How solid she is while you're not using her. She shows fully when you point at her, drag her or open her bubble, and when a thread needs you."
+        description="How solid she and her pill are while you're not using her. She shows fully when you point at her, drag her or open her task list, and when a thread needs you."
         control={
           <Slider
             id="cat-pet-opacity"
@@ -399,12 +401,42 @@ export function CatPetSettingsSection() {
           />
         }
       />
+      {isElectron ? (
+        <SettingsRow
+          title={gt("Clicking her")}
+          description={gt("Dragging her always moves her.")}
+          control={
+            <Choice
+              label={gt("What clicking the pet does")}
+              value={settings.clickAction}
+              disabled={off}
+              options={[
+                ["app", gt("Opens T3 Code")],
+                ["tasks", gt("Shows tasks")],
+              ]}
+              onChange={(clickAction) => update({ clickAction })}
+            />
+          }
+        />
+      ) : null}
       <SettingsRow
-        title="Thread titles in the bubble"
-        description="Off shows counts and machines only, for screen sharing."
+        title={gt("Task pop-ups")}
+        description={gt("One short line under her when a task finishes, fails or needs you.")}
         control={
           <Toggle
-            label="Show thread titles in the pet's bubble"
+            label={gt("Show task pop-ups")}
+            checked={settings.taskPopups}
+            disabled={off}
+            onChange={(taskPopups) => update({ taskPopups })}
+          />
+        }
+      />
+      <SettingsRow
+        title="Thread titles"
+        description="Off shows only machines in her task list and pop-ups, for screen sharing."
+        control={
+          <Toggle
+            label="Show thread titles in the pet's task list"
             checked={settings.showTitles}
             disabled={off}
             onChange={(showTitles) => update({ showTitles })}
