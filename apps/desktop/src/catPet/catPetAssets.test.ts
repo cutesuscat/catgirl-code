@@ -1,3 +1,9 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Reads the bundled pets from disk, as the packaged app does.
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+import { BUILT_IN_CAT_PET_IDS } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -155,5 +161,33 @@ describe("catPetFolderOf", () => {
     expect(catPetFolderOf("codex:..", roots)).toBeNull();
     expect(catPetFolderOf("codex:a/b", roots)).toBeNull();
     expect(catPetFolderOf("unknown", roots)).toBeNull();
+  });
+});
+
+describe("the bundled pets", () => {
+  const root = NodeURL.fileURLToPath(new URL("../../../web/public/pets", import.meta.url));
+  const disk: CatPetFiles = {
+    join: (...parts) => NodePath.join(...parts),
+    readFile: async (path, maxBytes) => {
+      const bytes = await NodeFSP.readFile(path).catch(() => null);
+      return bytes === null || bytes.byteLength > maxBytes ? null : new Uint8Array(bytes);
+    },
+    listDirectories: async () => [],
+  };
+
+  it("all load, in order, and each names her accent colour", async () => {
+    const skipped: string[] = [];
+    const pets = await listCatPets({
+      files: disk,
+      builtIn: { files: disk, root },
+      customRoots: [],
+      onSkip: (folder, reason) => skipped.push(`${folder}: ${reason}`),
+    });
+    expect(skipped).toEqual([]);
+    expect(pets.map((pet) => pet.id)).toEqual([...BUILT_IN_CAT_PET_IDS]);
+    for (const id of BUILT_IN_CAT_PET_IDS) {
+      const doc = JSON.parse(await NodeFSP.readFile(NodePath.join(root, id, "pet.json"), "utf8"));
+      expect(doc.catgirl.accent, id).toMatch(/^#[0-9a-f]{6}$/);
+    }
   });
 });

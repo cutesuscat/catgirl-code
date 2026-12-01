@@ -3,7 +3,14 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 /** The pets bundled with the app, under `apps/web/public/pets/<id>/`. */
-export const BUILT_IN_CAT_PET_IDS = ["marmalade", "clementine", "cinnamon", "meowtase"] as const;
+export const BUILT_IN_CAT_PET_IDS = [
+  "marmalade",
+  "clementine",
+  "cinnamon",
+  "meowtase",
+  "zoomiase",
+  "napase",
+] as const;
 const DEFAULT_CAT_PET_ID = "meowtase";
 /** Pets that were once the default. Stored but never picked, they follow today's default. */
 const PAST_DEFAULT_CAT_PET_IDS: readonly string[] = ["marmalade"];
