@@ -7,6 +7,7 @@ import {
   CAT_PET_LIST_MAX,
   CAT_PET_LOOK_ICONS,
   CatPetPlayer,
+  catPetDotColors,
   catPetStatusLine,
   catPetTaskCounts,
   catPetTaskLook,
@@ -61,6 +62,23 @@ function icon(name: CatPetIconName): SVGSVGElement {
 
 /** Up to three breathing dots for working runs (then one dot and the count), one warm dot for
  * what needs her (with a count past one), and a green check for unseen finishes. */
+/** Her running dots in her own colour, and needs-you / done moved off it if they would clash. */
+function setDotColors(accent: string | null): void {
+  const colors = catPetDotColors(accent);
+  const root = document.documentElement.style;
+  for (const [theme, suffix] of [
+    ["light", ""],
+    ["dark", "-dark"],
+  ] as const) {
+    const values = colors?.[theme];
+    for (const name of ["work", "ask", "ok"] as const) {
+      const value = values?.[name] ?? null;
+      if (value === null) root.removeProperty(`--pet-${name}${suffix}`);
+      else root.setProperty(`--pet-${name}${suffix}`, value);
+    }
+  }
+}
+
 function statusDots(target: HTMLElement, counts: CatPetTaskCounts): void {
   const nodes: HTMLElement[] = [];
   if (counts.working > 0) {
@@ -338,6 +356,7 @@ window.addEventListener("DOMContentLoaded", () => {
       art = render.pet;
       sheet.src = art.sheetUrl;
       playingKey = "";
+      setDotColors(art.spec.accent);
     }
     if (art === null) return;
     const still = reduced(render) || render.paused;

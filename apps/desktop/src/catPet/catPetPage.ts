@@ -12,14 +12,16 @@ export function catPetPageHtml(): string {
   --glass: rgba(236, 233, 231, 0.9); --glass-line: rgba(255, 255, 255, 0.75);
   --glass-shadow: 0 4px 12px rgba(30, 20, 15, 0.2), 0 1px 3px rgba(30, 20, 15, 0.12);
   --ink: #2f2926; --muted: #7d7470; --sep: rgba(47, 41, 38, 0.16); --press: rgba(47, 41, 38, 0.08);
-  --work: #2f6fe0; --ask: #ec6a2c; --bad: #d9443a; --limit: #c98a1b; --ok: #2e9b57; --on-dot: #ffffff;
+  --work: var(--pet-work, #2f6fe0); --ask: var(--pet-ask, #ec6a2c); --bad: #d9443a; --limit: #c98a1b;
+  --ok: var(--pet-ok, #2e9b57); --on-dot: #ffffff;
   --muted-dot: rgba(47, 41, 38, 0.55); }
 @media (prefers-color-scheme: dark) { :root {
   --pill: rgba(214, 209, 206, 0.92); --pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   --glass: rgba(54, 50, 48, 0.9); --glass-line: rgba(255, 255, 255, 0.14);
   --glass-shadow: 0 4px 12px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.3);
   --ink: #f1ebe8; --muted: #b0a6a1; --sep: rgba(241, 235, 232, 0.16); --press: rgba(241, 235, 232, 0.1);
-  --work: #5f95ff; --ask: #ff8a4c; --bad: #ff6a5f; --limit: #e6ab3e; --ok: #45c072; } }
+  --work: var(--pet-work-dark, #5f95ff); --ask: var(--pet-ask-dark, #ff8a4c); --bad: #ff6a5f;
+  --limit: #e6ab3e; --ok: var(--pet-ok-dark, #45c072); } }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
 body { color: var(--ink); font: 12px/16px -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif;
@@ -63,7 +65,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-
 body.list #bar .chev svg { transform: rotate(180deg); }
 #pill:not(.status) .tasks-part { display: none; }
 
-/* Status dots: working breathes, needs-you is one warm dot, an unseen finish is a green check. */
+/* Status dots: working breathes in her own colour (--pet-*, set from her pet.json), needs-you is
+   one warm dot, an unseen finish is a green check. */
 .dots { display: flex; align-items: center; gap: 3px; }
 .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .dot.work { background: var(--work); animation: breathe 1.8s ease-in-out infinite; }

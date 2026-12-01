@@ -35,6 +35,8 @@ export interface CatPetSpec {
   readonly cell: { readonly width: number; readonly height: number };
   readonly imageRendering: "auto" | "pixelated";
   readonly animations: Readonly<Record<CatPetState, CatPetAnimation>>;
+  /** Her own colour (`#rrggbb`), for the dots of running tasks under her. */
+  readonly accent: string | null;
 }
 
 const CODEX_CELL = { width: 192, height: 208 } as const;
@@ -131,6 +133,7 @@ export function parseCatPetManifest(raw: unknown, folderId: string): CatPetParse
         cell: CODEX_CELL,
         imageRendering: "auto",
         animations: CODEX_ANIMATIONS,
+        accent: null,
       },
     };
   }
@@ -172,6 +175,10 @@ export function parseCatPetManifest(raw: unknown, folderId: string): CatPetParse
       cell: { width, height },
       imageRendering: catgirl.imageRendering === "pixelated" ? "pixelated" : "auto",
       animations,
+      accent:
+        typeof catgirl.accent === "string" && /^#[0-9a-f]{6}$/i.test(catgirl.accent)
+          ? catgirl.accent.toLowerCase()
+          : null,
     },
   };
 }
@@ -368,6 +375,74 @@ export function catPetTaskLook(kind: CatPetThreadKind): CatPetTaskLook {
 
 /** The task list shows this many rows at most. */
 export const CAT_PET_LIST_MAX = 5;
+
+/** The status colours that sit next to her own: needs-you (warm) and done (green). */
+const CAT_PET_ASK_COLORS = ["#ec6a2c", "#d6336c", "#d4900f"] as const;
+const CAT_PET_OK_COLORS = ["#2e9b57", "#3a7fd0"] as const;
+/** Closer than this in hue, two dots read as the same colour at 6 px. */
+const CAT_PET_HUE_CLASH = 40;
+
+function hexRgb(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function hue(hex: string): number {
+  const [r, g, b] = hexRgb(hex).map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  if (delta === 0) return 0;
+  const h =
+    max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return (h * 60 + 360) % 360;
+}
+
+const hueDistance = (a: string, b: string) => {
+  const d = Math.abs(hue(a) - hue(b));
+  return Math.min(d, 360 - d);
+};
+
+/** Mixes a colour toward white, for the dark theme's darker pill and glass. */
+function lighten(hex: string, amount: number): string {
+  return `#${hexRgb(hex)
+    .map((v) => Math.round(v + (255 - v) * amount))
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/** The default status colour, or the alternative furthest in hue from hers when they clash. */
+function apart(accent: string, colors: readonly string[]): string | null {
+  if (hueDistance(accent, colors[0]!) >= CAT_PET_HUE_CLASH) return null;
+  return colors.reduce((best, color) =>
+    hueDistance(accent, color) > hueDistance(accent, best) ? color : best,
+  );
+}
+
+/** CSS colours for one theme; a null keeps that dot's default colour. */
+export interface CatPetDotTheme {
+  /** Running tasks, in her colour. */
+  readonly work: string;
+  /** Needs-you and done, moved away from her colour when it is too close to theirs. */
+  readonly ask: string | null;
+  readonly ok: string | null;
+}
+
+/**
+ * The pill's dot colours for a pet, or null to keep the defaults (a pet without an accent).
+ * The dark theme's are lightened a little to stay bright on its darker glass.
+ */
+export function catPetDotColors(
+  accent: string | null,
+): { readonly light: CatPetDotTheme; readonly dark: CatPetDotTheme } | null {
+  if (accent === null) return null;
+  const ask = apart(accent, CAT_PET_ASK_COLORS);
+  const ok = apart(accent, CAT_PET_OK_COLORS);
+  const dark = (color: string | null) => (color === null ? null : lighten(color, 0.22));
+  return {
+    light: { work: accent, ask, ok },
+    dark: { work: lighten(accent, 0.22), ask: dark(ask), ok: dark(ok) },
+  };
+}
 
 export interface CatPetTaskCounts {
   readonly working: number;

@@ -232,6 +232,7 @@ export function InAppCatPet() {
       >
         <CatPetPill
           snapshot={snapshot}
+          accent={pet.spec.accent}
           open={(hover && !held) || listShown}
           listOpen={listShown}
           listPlacement={listPlacement}

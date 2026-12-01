@@ -3,20 +3,27 @@ import {
   CAT_PET_ICONS,
   CAT_PET_LIST_MAX,
   CAT_PET_LOOK_ICONS,
+  catPetDotColors,
   catPetStatusLine,
   catPetTaskCounts,
   catPetTaskLook,
+  type CatPetDotTheme,
   type CatPetIconName,
   type CatPetTaskCounts,
 } from "@t3tools/shared/catPetSprite";
 import { useGT } from "gt-react";
 
+import { useTheme } from "../hooks/useTheme";
 import { cn } from "../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 
 // The in-app pet's pill, drawn like the desktop pet's (see apps/desktop/src/catPet/catPetPage.ts)
 // in the app's own colours: a tiny bar under her with status dots that opens into icon buttons,
 // and a task list that opens under it or beside her. Nothing is drawn over her.
+
+/** Her own colour (catPetDotColors) as an inline fill; none keeps the theme's class colour. */
+const fill = (color: string | null | undefined) =>
+  color == null ? undefined : { backgroundColor: color };
 
 const LOOK_COLORS = {
   "needs-you": "bg-warning",
@@ -51,7 +58,11 @@ function Icon(props: {
 /** A count beside a dot, smaller than any text style: it has to fit in a 12 px pill. */
 const COUNT_STYLE = { fontSize: 9, lineHeight: 1 } as const;
 
-function Dots(props: { readonly counts: CatPetTaskCounts; readonly reduced: boolean }) {
+function Dots(props: {
+  readonly counts: CatPetTaskCounts;
+  readonly reduced: boolean;
+  readonly colors: CatPetDotTheme | null;
+}) {
   const { counts } = props;
   const working = counts.working > 3 ? 1 : counts.working;
   return (
@@ -60,7 +71,7 @@ function Dots(props: { readonly counts: CatPetTaskCounts; readonly reduced: bool
         <span
           key={index}
           className={cn("size-1.5 rounded-full bg-primary", props.reduced ? null : "animate-pulse")}
-          style={{ animationDelay: `${index * 300}ms` }}
+          style={{ animationDelay: `${index * 300}ms`, ...fill(props.colors?.work) }}
         />
       ))}
       {counts.working > 3 ? (
@@ -68,14 +79,19 @@ function Dots(props: { readonly counts: CatPetTaskCounts; readonly reduced: bool
           {counts.working}
         </span>
       ) : null}
-      {counts.attention > 0 ? <span className="size-1.5 rounded-full bg-warning" /> : null}
+      {counts.attention > 0 ? (
+        <span className="size-1.5 rounded-full bg-warning" style={fill(props.colors?.ask)} />
+      ) : null}
       {counts.attention > 1 ? (
         <span className="font-bold opacity-60" style={COUNT_STYLE}>
           {counts.attention}
         </span>
       ) : null}
       {counts.done > 0 ? (
-        <span className="flex size-2 items-center justify-center rounded-full bg-success text-white">
+        <span
+          className="flex size-2 items-center justify-center rounded-full bg-success text-white"
+          style={fill(props.colors?.ok)}
+        >
           <Icon name="check" className="size-1.5" strokeWidth={4.5} />
         </span>
       ) : null}
@@ -83,7 +99,11 @@ function Dots(props: { readonly counts: CatPetTaskCounts; readonly reduced: bool
   );
 }
 
-function Badge(props: { readonly thread: CatPetThread; readonly reduced: boolean }) {
+function Badge(props: {
+  readonly thread: CatPetThread;
+  readonly reduced: boolean;
+  readonly colors: CatPetDotTheme | null;
+}) {
   const look = catPetTaskLook(props.thread.kind);
   if (look === "working") {
     return (
@@ -92,6 +112,11 @@ function Badge(props: { readonly thread: CatPetThread; readonly reduced: boolean
           "m-px size-3.5 shrink-0 rounded-full border-2 border-primary border-t-transparent",
           props.reduced ? null : "animate-spin",
         )}
+        style={
+          props.colors === null
+            ? undefined
+            : { borderColor: props.colors.work, borderTopColor: "transparent" }
+        }
       />
     );
   }
@@ -100,6 +125,9 @@ function Badge(props: { readonly thread: CatPetThread; readonly reduced: boolean
       className={cn(
         "flex size-4 shrink-0 items-center justify-center rounded-full text-white",
         LOOK_COLORS[look],
+      )}
+      style={fill(
+        look === "needs-you" ? props.colors?.ask : look === "done" ? props.colors?.ok : null,
       )}
     >
       <Icon name={CAT_PET_LOOK_ICONS[look]} className="size-2.5" strokeWidth={2.6} />
@@ -113,6 +141,8 @@ const PRESS = "hover:bg-accent";
 
 export function CatPetPill(props: {
   readonly snapshot: CatPetSnapshot | null;
+  /** Her own colour, from her pet.json, for the running dots. */
+  readonly accent: string | null;
   readonly open: boolean;
   readonly listOpen: boolean;
   /** Where the list goes: under the pill when there is room, else beside her. */
@@ -126,6 +156,8 @@ export function CatPetPill(props: {
   readonly onOpenThread: (thread: CatPetThread) => void;
 }) {
   const gt = useGT();
+  const { resolvedTheme } = useTheme();
+  const colors = catPetDotColors(props.accent)?.[resolvedTheme] ?? null;
   const counts = catPetTaskCounts(props.snapshot);
   const any = counts.working + counts.attention + counts.done > 0;
   const line = catPetStatusLine(props.snapshot, { now: props.now });
@@ -149,7 +181,7 @@ export function CatPetPill(props: {
           motion,
         )}
       >
-        {any ? <Dots counts={counts} reduced={props.reduced} /> : null}
+        {any ? <Dots counts={counts} reduced={props.reduced} colors={colors} /> : null}
       </div>
       {/* The open pill: icon buttons with thin dividers. */}
       <div
@@ -196,7 +228,7 @@ export function CatPetPill(props: {
                   />
                 }
               >
-                <Dots counts={counts} reduced={props.reduced} />
+                <Dots counts={counts} reduced={props.reduced} colors={colors} />
                 <Icon
                   name="chevron"
                   className={cn("size-3.5", motion, props.listOpen ? "rotate-180" : null)}
@@ -233,7 +265,7 @@ export function CatPetPill(props: {
                 PRESS,
               )}
             >
-              <Badge thread={thread} reduced={props.reduced} />
+              <Badge thread={thread} reduced={props.reduced} colors={colors} />
               <span
                 className={cn(
                   "min-w-0 flex-1 truncate text-xs",

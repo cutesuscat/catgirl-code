@@ -5,6 +5,7 @@ import {
   CAT_PET_SLEEP_AFTER_MS,
   CatPetPlayer,
   catPetDisplayWidth,
+  catPetDotColors,
   catPetStatusLine,
   catPetTaskCounts,
   catPetTaskLook,
@@ -108,6 +109,38 @@ describe("parseCatPetManifest", () => {
     });
     expect(pet.animations.idle.durations).toEqual([200]);
     expect(pet.animations.idle.stillFrame).toBe(0);
+  });
+});
+
+describe("her colour", () => {
+  it("reads a #rrggbb accent from our format and ignores anything else", () => {
+    expect(spec(ours).accent).toBeNull();
+    expect(spec({ ...ours, catgirl: { ...ours.catgirl, accent: "#EE7F2E" } }).accent).toBe(
+      "#ee7f2e",
+    );
+    expect(spec({ ...ours, catgirl: { ...ours.catgirl, accent: "red" } }).accent).toBeNull();
+    expect(spec({ ...ours, catgirl: { ...ours.catgirl, accent: "#fff" } }).accent).toBeNull();
+    expect(spec({}, "codex").accent).toBeNull();
+  });
+
+  it("keeps the default dots for a pet without a colour", () => {
+    expect(catPetDotColors(null)).toBeNull();
+  });
+
+  it("puts her running dots in her colour, lighter on dark", () => {
+    const blue = catPetDotColors("#2f5fb0")!;
+    expect(blue.light).toEqual({ work: "#2f5fb0", ask: null, ok: null });
+    expect(blue.dark.work).not.toBe("#2f5fb0");
+    expect(blue.dark.ask).toBeNull();
+  });
+
+  it("moves needs-you off an orange pet and done off a green one", () => {
+    // Orange: the warm needs-you dot would look like her running dots, so it turns raspberry.
+    expect(catPetDotColors("#ee7f2e")!.light).toMatchObject({ ask: "#d6336c", ok: null });
+    // Pink: needs-you turns amber rather than raspberry, which is too close to pink.
+    expect(catPetDotColors("#e2637a")!.light).toMatchObject({ ask: "#d4900f", ok: null });
+    // Green: done turns blue.
+    expect(catPetDotColors("#507744")!.light).toMatchObject({ ask: null, ok: "#3a7fd0" });
   });
 });
 
