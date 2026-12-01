@@ -1,25 +1,29 @@
 import type { CatPetStatus, CatPetThread } from "@t3tools/contracts";
 import {
   CAT_PET_DONE_LOOPS,
-  CAT_PET_KIND_LABELS,
+  CAT_PET_LIST_MAX,
   CAT_PET_SLEEP_AFTER_MS,
   catPetDisplayWidth,
-  catPetHeadline,
   catPetLoopDuration,
-  catPetOfflineLine,
   isCatPetBusy,
   resolveCatPetState,
 } from "@t3tools/shared/catPetSprite";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
 import { useClientSettings } from "../hooks/useSettings";
+import { CatPetPill } from "./CatPetPill";
 import { CatPetSprite } from "./CatPetSprite";
 import { getCatPetSnapshot, subscribeCatPetSnapshot } from "./catPetStore";
 import { useCatPetChoices } from "./useCatPets";
 
 const POSITION_KEY = "catgirl:in-app-pet-position";
+/** The gap between her, the pill and the list is crossed without closing the pill. */
+const CLOSE_MS = 320;
+const PILL_ZONE = 44;
+const LIST_ROW = 30;
 
 function readPosition(): { right: number; bottom: number } {
   try {
@@ -29,7 +33,7 @@ function readPosition(): { right: number; bottom: number } {
       if (typeof right === "number" && typeof bottom === "number") return { right, bottom };
     }
   } catch {}
-  return { right: 24, bottom: 24 };
+  return { right: 24, bottom: 24 + PILL_ZONE };
 }
 
 function useReducedMotion(): boolean {
@@ -45,7 +49,8 @@ function useReducedMotion(): boolean {
 
 /**
  * The pet inside the app window, where a floating one can't work: the browser build, Wayland,
- * or when she picks it. Same art and moods; drag it within the window.
+ * or when she picks it. Same art, moods and pill as on the desktop; drag it within the window.
+ * She is already in the app, so a click opens her task list.
  */
 export function InAppCatPet() {
   const settings = useClientSettings((s) => s.catPet);
@@ -54,6 +59,8 @@ export function InAppCatPet() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<CatPetStatus | null>(null);
   const [hover, setHover] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const closeTimer = useRef<number | null>(null);
   const [held, setHeld] = useState(false);
   const [position, setPosition] = useState(readPosition);
   const [celebrating, setCelebrating] = useState(false);
@@ -125,53 +132,57 @@ export function InAppCatPet() {
   const reduced = settings.motion === "reduced" || (settings.motion === "system" && systemReduced);
   const width = catPetDisplayWidth(settings.size, pet.spec.imageRendering);
   const threads = snapshot?.threads ?? [];
-  const open = (thread: CatPetThread) =>
+  const height = Math.round((width * pet.spec.cell.height) / pet.spec.cell.width);
+  const open = (thread: CatPetThread) => {
+    setListOpen(false);
     void navigate({
       to: "/$environmentId/$threadId",
       params: { environmentId: thread.environmentId, threadId: thread.threadId },
     });
+  };
+  const enter = () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+    setHover(true);
+  };
+  const leave = () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      setHover(false);
+      setListOpen(false);
+    }, CLOSE_MS);
+  };
+  const listShown = listOpen && threads.length > 0;
+  const listHeight = Math.min(threads.length, CAT_PET_LIST_MAX) * LIST_ROW + 18;
+  // Under the pill when the window has room, else beside her on the roomier side.
+  const listPlacement =
+    position.bottom >= listHeight + 8
+      ? "below"
+      : position.right > window.innerWidth - position.right - width
+        ? "right"
+        : "left";
 
   return (
     <div
-      className="pointer-events-none fixed z-40 flex flex-col items-end gap-1.5"
-      style={{ right: position.right, bottom: position.bottom }}
+      className="pointer-events-none fixed z-40 flex flex-col items-center"
+      style={{
+        right: position.right,
+        bottom: Math.max(0, position.bottom - PILL_ZONE),
+        width: Math.max(width, 120),
+      }}
       aria-hidden
+      onPointerEnter={enter}
+      onPointerLeave={leave}
     >
-      {hover && !held ? (
-        <div className="pointer-events-auto w-72 rounded-xl border bg-popover p-2.5 text-xs text-popover-foreground shadow-lg">
-          <p className="mb-1 font-semibold">
-            {catPetHeadline(snapshot, { appClosed: false, now: new Date(now) })}
-          </p>
-          {settings.showTitles
-            ? threads.slice(0, 3).map((thread) => (
-                <button
-                  key={`${thread.environmentId}:${thread.threadId}`}
-                  type="button"
-                  tabIndex={-1}
-                  onClick={() => open(thread)}
-                  className="flex w-full gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-accent"
-                >
-                  <span className="font-semibold">{CAT_PET_KIND_LABELS[thread.kind]}</span>
-                  <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-                  <span className="text-muted-foreground">{thread.machine}</span>
-                </button>
-              ))
-            : null}
-          {catPetOfflineLine(snapshot) !== null ? (
-            <p className="mt-1 text-muted-foreground">{catPetOfflineLine(snapshot)}</p>
-          ) : null}
-        </div>
-      ) : null}
       <div
         className="pointer-events-auto relative cursor-pointer touch-none transition-opacity duration-200"
         // Faded while nothing draws her attention; full when hovered, held or asking for you.
         style={
           hover || held || snapshot?.mood === "needs-you"
-            ? undefined
-            : { opacity: settings.opacity / 100 }
+            ? { width, height }
+            : { width, height, opacity: settings.opacity / 100 }
         }
-        onPointerEnter={() => setHover(true)}
-        onPointerLeave={() => setHover(false)}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = { x: event.clientX, y: event.clientY, ...position, moved: false };
@@ -184,9 +195,10 @@ export function InAppCatPet() {
           if (!start.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
           start.moved = true;
           setHeld(true);
+          setListOpen(false);
           setPosition({
             right: Math.max(0, Math.min(window.innerWidth - width, start.right - dx)),
-            bottom: Math.max(0, Math.min(window.innerHeight - width, start.bottom - dy)),
+            bottom: Math.max(PILL_ZONE, Math.min(window.innerHeight - height, start.bottom - dy)),
           });
         }}
         onPointerUp={() => {
@@ -199,8 +211,7 @@ export function InAppCatPet() {
             } catch {}
             return;
           }
-          const urgent = threads.find((thread) => thread.kind !== "working");
-          if (urgent !== undefined) open(urgent);
+          if (threads.length > 0) setListOpen((value) => !value);
         }}
       >
         <CatPetSprite
@@ -210,9 +221,27 @@ export function InAppCatPet() {
           width={width}
           reduced={reduced}
         />
-        {(snapshot?.unreadDone ?? 0) > 0 && state !== "done" ? (
-          <span className="absolute top-[10%] right-[14%] size-2.5 rounded-full bg-primary ring-2 ring-background" />
-        ) : null}
+      </div>
+      <div
+        className="w-full transition-opacity duration-200"
+        style={
+          hover || held || listShown || snapshot?.mood === "needs-you"
+            ? undefined
+            : { opacity: settings.opacity / 100 }
+        }
+      >
+        <CatPetPill
+          snapshot={snapshot}
+          open={(hover && !held) || listShown}
+          listOpen={listShown}
+          listPlacement={listPlacement}
+          clearance={Math.max(width, 120) / 2 + 4}
+          reduced={reduced}
+          now={new Date(now)}
+          onNewChat={() => openCommandPalette({ open: "new-thread-in" })}
+          onToggleList={() => setListOpen((value) => !value)}
+          onOpenThread={open}
+        />
       </div>
     </div>
   );

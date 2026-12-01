@@ -1,6 +1,8 @@
-import type { CatPetMotion, CatPetSnapshot } from "@t3tools/contracts";
+import type { CatPetMotion, CatPetSnapshot, CatPetThread } from "@t3tools/contracts";
 export type { CatPetCommand, CatPetStatus } from "@t3tools/contracts";
 import type { CatPetSpec, CatPetState } from "@t3tools/shared/catPetSprite";
+
+import type { CatPetCardPlacement } from "./catPetPosition.ts";
 
 // Catgirl Code's own channels, kept out of upstream's channels.ts.
 /** Pet page -> main. */
@@ -19,28 +21,20 @@ export const CAT_PET_COMMAND_CHANNEL = "catgirl:pet-command";
 export type CatPetPageMessage =
   | { readonly type: "ready" }
   | { readonly type: "pointer"; readonly over: boolean }
-  | { readonly type: "hover"; readonly on: boolean }
-  | { readonly type: "panel-size"; readonly width: number; readonly height: number }
   | { readonly type: "press" }
   | { readonly type: "release" }
   | { readonly type: "open"; readonly environmentId?: string; readonly threadId?: string }
   | { readonly type: "new-thread" }
-  | { readonly type: "tray"; readonly open: boolean }
-  | { readonly type: "menu" }
-  | { readonly type: "nudge"; readonly dx: number; readonly dy: number }
-  | { readonly type: "reset-position" };
+  | { readonly type: "list"; readonly open: boolean }
+  | { readonly type: "toast-hover"; readonly on: boolean }
+  | { readonly type: "menu" };
 
-/** The largest step one nudge may take, in points. */
-export const CAT_PET_MAX_NUDGE = 64;
-
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
 const isId = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= 256;
 
 /**
  * Checks a message from the pet page field by field. The page is sandboxed and trusted, but a
- * decoder bug in a custom spritesheet must not be able to hand main a NaN or a non-string id.
+ * decoder bug in a custom spritesheet must not be able to hand main a non-string id.
  */
 export function parseCatPetPageMessage(raw: unknown): CatPetPageMessage | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -51,24 +45,13 @@ export function parseCatPetPageMessage(raw: unknown): CatPetPageMessage | null {
     case "release":
     case "new-thread":
     case "menu":
-    case "reset-position":
       return { type: message.type };
     case "pointer":
       return typeof message.over === "boolean" ? { type: "pointer", over: message.over } : null;
-    case "hover":
-      return typeof message.on === "boolean" ? { type: "hover", on: message.on } : null;
-    case "tray":
-      return typeof message.open === "boolean" ? { type: "tray", open: message.open } : null;
-    case "panel-size":
-      return isFiniteNumber(message.width) && isFiniteNumber(message.height)
-        ? { type: "panel-size", width: message.width, height: message.height }
-        : null;
-    case "nudge": {
-      if (!isFiniteNumber(message.dx) || !isFiniteNumber(message.dy)) return null;
-      const clamp = (value: number) =>
-        Math.min(Math.max(value, -CAT_PET_MAX_NUDGE), CAT_PET_MAX_NUDGE);
-      return { type: "nudge", dx: clamp(message.dx), dy: clamp(message.dy) };
-    }
+    case "list":
+      return typeof message.open === "boolean" ? { type: "list", open: message.open } : null;
+    case "toast-hover":
+      return typeof message.on === "boolean" ? { type: "toast-hover", on: message.on } : null;
     case "open": {
       const { environmentId, threadId } = message;
       if (environmentId === undefined && threadId === undefined) return { type: "open" };
@@ -81,7 +64,23 @@ export function parseCatPetPageMessage(raw: unknown): CatPetPageMessage | null {
   }
 }
 
-export type CatPetPanel = "none" | "bubble" | "tray";
+/** The task list under the pill; "none" when only the pill shows. */
+export type CatPetPanel = "none" | "list";
+
+/** The card slot's sizes, shared by main (which sizes the window) and the page (which draws it). */
+export const CAT_PET_CARD_INSET = 8;
+export const CAT_PET_LIST_ROW_HEIGHT = 30;
+export const CAT_PET_LIST_PADDING = 5;
+export const CAT_PET_TOAST_HEIGHT = 34;
+
+/** A one-line pop-up under the pill about one thread. */
+export interface CatPetToast {
+  /** A new id is a new pop-up, even for the same thread. */
+  readonly id: number;
+  readonly thread: CatPetThread;
+  /** Its last moments: the page fades it out. */
+  readonly fading: boolean;
+}
 
 export interface CatPetRenderMessage {
   /** Sent when the pet changes; the page keeps the last one. */
@@ -92,9 +91,8 @@ export interface CatPetRenderMessage {
     readonly sheetHeight: number;
   } | null;
   readonly state: CatPetState;
-  /** Titles are already removed when the bubble shows counts only. */
+  /** Titles are already removed when she hides them; seen and stale finishes are gone. */
   readonly snapshot: CatPetSnapshot | null;
-  readonly appClosed: boolean;
   readonly motion: CatPetMotion;
   /** On battery, idle shows its still frame. */
   readonly stillWhenIdle: boolean;
@@ -103,9 +101,19 @@ export interface CatPetRenderMessage {
   readonly petSize: { readonly width: number; readonly height: number };
   readonly layout: {
     readonly pet: { readonly x: number; readonly y: number };
-    readonly panel: { readonly x: number; readonly y: number; readonly above: boolean } | null;
+    /** The pill's top edge and horizontal centre. */
+    readonly pill: { readonly x: number; readonly y: number };
+    /** The slot for the task list or a pop-up, including its shadow inset. */
+    readonly card: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly placement: CatPetCardPlacement;
+    } | null;
   };
   readonly panel: CatPetPanel;
+  readonly toast: CatPetToast | null;
   /** Her right-click menu is open: she shows fully. */
   readonly menuOpen: boolean;
   /** 0.01 to 1 while nothing draws her attention; the page shows her fully when something does. */

@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   CAT_PET_SLEEP_AFTER_MS,
   CatPetPlayer,
-  catPetHeadline,
-  catPetOfflineLine,
   catPetDisplayWidth,
+  catPetStatusLine,
+  catPetTaskCounts,
+  catPetTaskLook,
   checkCatPetSheet,
   isCatPetBusy,
   isSafeCatPetPath,
@@ -215,41 +216,55 @@ describe("catPetDisplayWidth", () => {
   });
 });
 
-describe("catPetHeadline", () => {
+describe("the pill's status", () => {
   const now = new Date(2026, 10, 28, 12, 0);
   const base = {
     working: 0,
     needsYou: 0,
     limited: 0,
     failed: 0,
-    unreadDone: 0,
     limit: null,
-    machines: { offline: [] as string[] },
+    threads: [] as Array<{ kind: "approval" | "failed" | "working" | "done" }>,
   };
-  it("joins the counts, most urgent first", () => {
+
+  it("counts working runs, threads that need her, and unseen finishes", () => {
+    expect(catPetTaskCounts(null)).toEqual({ working: 0, attention: 0, done: 0 });
     expect(
-      catPetHeadline(
+      catPetTaskCounts({
+        ...base,
+        working: 3,
+        needsYou: 1,
+        failed: 1,
+        limited: 1,
+        threads: [{ kind: "approval" }, { kind: "working" }, { kind: "done" }, { kind: "done" }],
+      }),
+    ).toEqual({ working: 3, attention: 3, done: 2 });
+  });
+
+  it("says it in one line, most urgent first, and nothing when quiet", () => {
+    expect(
+      catPetStatusLine(
         {
           ...base,
           working: 2,
           needsYou: 1,
           limit: { label: "Claude", resetsAt: new Date(2026, 10, 28, 18, 40).toISOString() },
+          threads: [{ kind: "approval" }, { kind: "done" }],
         },
-        { appClosed: false, now, locale: "en-GB" },
+        { now, locale: "en-GB" },
       ),
-    ).toBe("1 needs you · 2 working · Claude limit resets 18:40");
-    expect(catPetHeadline(base, { appClosed: false, now })).toBe("All quiet");
-    expect(catPetHeadline(base, { appClosed: true, now })).toBe(
-      "The Catgirl Code window is closed",
+    ).toBe("1 needs you · Claude limit resets 18:40 · 2 working · 1 done");
+    expect(catPetStatusLine({ ...base, needsYou: 2, failed: 1 }, { now })).toBe(
+      "2 need you · 1 failed",
     );
-    expect(catPetHeadline({ ...base, limited: 2, failed: 1 }, { appClosed: false, now })).toBe(
-      "2 hit a usage limit · 1 failed",
-    );
+    expect(catPetStatusLine(base, { now })).toBe("");
+    expect(catPetStatusLine(null, { now })).toBe("");
   });
 
-  it("names offline machines", () => {
-    expect(catPetOfflineLine({ ...base, machines: { offline: ["a"] } })).toBe("a is offline");
-    expect(catPetOfflineLine({ ...base, machines: { offline: ["a", "b"] } })).toBe("Offline: a, b");
-    expect(catPetOfflineLine(base)).toBeNull();
+  it("gives asking threads one look", () => {
+    expect(catPetTaskLook("approval")).toBe("needs-you");
+    expect(catPetTaskLook("request")).toBe("needs-you");
+    expect(catPetTaskLook("limited")).toBe("limited");
+    expect(catPetTaskLook("done")).toBe("done");
   });
 });

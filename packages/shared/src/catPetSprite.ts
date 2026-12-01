@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Formats a reset time for the pet bubble, which runs outside any Effect runtime.
+// @effect-diagnostics globalDate:off -- Formats a reset time for the pet's tooltip, which runs outside any Effect runtime.
 /**
  * Desktop pet sprites: reads our `pet.json` (a Codex pet with a `catgirl` block) and plain Codex
  * pets, resolves the mood to draw, and steps frames with timers only (no animation loop).
@@ -343,11 +343,11 @@ export interface CatPetSummaryInput {
   readonly needsYou: number;
   readonly limited: number;
   readonly failed: number;
-  readonly unreadDone: number;
   readonly limit: { readonly label: string; readonly resetsAt: string | null } | null;
-  readonly machines: { readonly offline: readonly string[] };
+  readonly threads: ReadonlyArray<{ readonly kind: CatPetThreadKind }>;
 }
 
+/** Words for a thread's kind, where its title is hidden or as a tooltip. */
 export const CAT_PET_KIND_LABELS = {
   approval: "Approve",
   input: "Answer",
@@ -357,6 +357,35 @@ export const CAT_PET_KIND_LABELS = {
   working: "Working",
   done: "Done",
 } as const;
+export type CatPetThreadKind = keyof typeof CAT_PET_KIND_LABELS;
+
+/** How a thread looks in the pill, the task list and a pop-up. */
+export type CatPetTaskLook = "needs-you" | "limited" | "failed" | "working" | "done";
+
+export function catPetTaskLook(kind: CatPetThreadKind): CatPetTaskLook {
+  return kind === "approval" || kind === "input" || kind === "request" ? "needs-you" : kind;
+}
+
+/** The task list shows this many rows at most. */
+export const CAT_PET_LIST_MAX = 5;
+
+export interface CatPetTaskCounts {
+  readonly working: number;
+  /** Asking for her, failed, or stopped at a usage limit. */
+  readonly attention: number;
+  /** Finished, and not yet seen. */
+  readonly done: number;
+}
+
+/** What the pill's dots count. */
+export function catPetTaskCounts(summary: CatPetSummaryInput | null): CatPetTaskCounts {
+  if (summary === null) return { working: 0, attention: 0, done: 0 };
+  return {
+    working: summary.working,
+    attention: summary.needsYou + summary.failed + summary.limited,
+    done: summary.threads.filter((thread) => thread.kind === "done").length,
+  };
+}
 
 /** "18:40", or the day too when the reset is not today. */
 function formatCatPetResetTime(iso: string, now: Date, locale?: string): string | null {
@@ -368,17 +397,19 @@ function formatCatPetResetTime(iso: string, now: Date, locale?: string): string 
     : `${at.toLocaleDateString(locale, { weekday: "short" })} ${time}`;
 }
 
-/** The bubble's first line: "2 working · 1 needs you · Claude limit resets 18:40". */
-export function catPetHeadline(
+/**
+ * The pill's one sentence, only ever a hover tooltip: "1 needs you · 2 working · 1 done".
+ * Empty when nothing is going on.
+ */
+export function catPetStatusLine(
   summary: CatPetSummaryInput | null,
-  options: { readonly appClosed: boolean; readonly now: Date; readonly locale?: string },
+  options: { readonly now: Date; readonly locale?: string },
 ): string {
-  if (options.appClosed) return "The Catgirl Code window is closed";
-  if (summary === null) return "Waiting for Catgirl Code…";
+  if (summary === null) return "";
   const parts: string[] = [];
   if (summary.needsYou > 0)
     parts.push(`${summary.needsYou} need${summary.needsYou === 1 ? "s" : ""} you`);
-  if (summary.working > 0) parts.push(`${summary.working} working`);
+  if (summary.failed > 0) parts.push(`${summary.failed} failed`);
   if (summary.limit !== null) {
     const reset =
       summary.limit.resetsAt === null
@@ -392,13 +423,40 @@ export function catPetHeadline(
   } else if (summary.limited > 0) {
     parts.push(`${summary.limited} hit a usage limit`);
   }
-  if (summary.failed > 0) parts.push(`${summary.failed} failed`);
-  if (summary.unreadDone > 0) parts.push(`${summary.unreadDone} done`);
-  return parts.length === 0 ? "All quiet" : parts.join(" · ");
+  if (summary.working > 0) parts.push(`${summary.working} working`);
+  const done = catPetTaskCounts(summary).done;
+  if (done > 0) parts.push(`${done} done`);
+  return parts.join(" · ");
 }
 
-export function catPetOfflineLine(summary: CatPetSummaryInput | null): string | null {
-  const offline = summary?.machines.offline ?? [];
-  if (offline.length === 0) return null;
-  return offline.length === 1 ? `${offline[0]} is offline` : `Offline: ${offline.join(", ")}`;
-}
+/** Icon outlines from Lucide (ISC licence), on a 24-unit grid, drawn as round 2-unit strokes. */
+export const CAT_PET_ICONS = {
+  pencil: [
+    "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7",
+    "M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z",
+  ],
+  chevron: ["m6 9 6 6 6-6"],
+  hand: [
+    "M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2",
+    "M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2",
+    "M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8",
+    "M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15",
+  ],
+  check: ["M20 6 9 17l-5-5"],
+  cross: ["M18 6 6 18", "m6 6 12 12"],
+  hourglass: [
+    "M5 22h14",
+    "M5 2h14",
+    "M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22",
+    "M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  ],
+} as const;
+export type CatPetIconName = keyof typeof CAT_PET_ICONS;
+
+/** The glyph inside a task's status badge; working shows a spinner instead. */
+export const CAT_PET_LOOK_ICONS: Record<Exclude<CatPetTaskLook, "working">, CatPetIconName> = {
+  "needs-you": "hand",
+  limited: "hourglass",
+  failed: "cross",
+  done: "check",
+};

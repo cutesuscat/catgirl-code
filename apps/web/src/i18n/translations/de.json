@@ -13066,5 +13066,9 @@
   "dfface547081a178": "The command-line client ID has characters it cannot contain.",
   "ab64f8ca5d89b2f6": "Go back to the built-in service?",
   "e639e3ac19e74a26": "Use {host} for T3 Connect?",
-  "8506c8682c2b0f50": "Enter the address as https://, with no path."
+  "8506c8682c2b0f50": "Enter the address as https://, with no path.",
+  "d25661576338fcf0": "Braucht dich",
+  "94ea8bd7caf71594": "Nutzungslimit",
+  "4a00305dda1a153e": "Neuer Chat",
+  "fae3639874428042": "Aufgaben"
 }

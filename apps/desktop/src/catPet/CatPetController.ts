@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import {
   CAT_PET_DONE_LOOPS,
+  CAT_PET_LIST_MAX,
   CAT_PET_SIZE_LABELS,
   CAT_PET_SLEEP_AFTER_MS,
   catPetDisplayWidth,
@@ -21,21 +22,27 @@ import * as Schema from "effect/Schema";
 
 import type { LoadedCatPet } from "./catPetAssets.ts";
 import {
+  CAT_PET_CARD_INSET,
   CAT_PET_COMMAND_CHANNEL,
+  CAT_PET_LIST_PADDING,
+  CAT_PET_LIST_ROW_HEIGHT,
   CAT_PET_PAGE_CHANNEL,
   CAT_PET_RENDER_CHANNEL,
+  CAT_PET_TOAST_HEIGHT,
   type CatPetCommand,
   type CatPetPageMessage,
   type CatPetPanel,
   type CatPetRenderMessage,
   type CatPetStatus,
+  type CatPetToast,
   parseCatPetPageMessage,
 } from "./catPetChannels.ts";
 import { CAT_PET_WINDOW_TITLE, catPetPageHtml } from "./catPetPage.ts";
 import {
+  CAT_PET_CARD_WIDTH,
   EMPTY_CAT_PET_POSITIONS,
+  catPetBaseSize,
   catPetDisplayKey,
-  clampToArea,
   displayAt,
   forgetCatPetPosition,
   layoutCatPetWindow,
@@ -73,6 +80,8 @@ export interface CatPetDebugOverride {
   readonly panel?: CatPetPanel;
   readonly snapshot?: unknown;
   readonly appClosed?: boolean;
+  /** Pops up a note about this thread of the snapshot (by index), as a finished run would. */
+  readonly toast?: number;
 }
 
 const DRAG_THRESHOLD = 4;
@@ -80,6 +89,13 @@ const DRAG_POLL_MS = 16;
 const DRAG_MAX_MS = 120_000;
 const FOCUS_DEBOUNCE_MS = 150;
 const SNAPSHOT_THROTTLE_MS = 250;
+/** The pill's top edge, under her sprite. */
+const PILL_GAP = 4;
+/** A pop-up shows this long (while not pointed at), then fades for TOAST_FADE_MS. */
+const TOAST_MS = 5000;
+const TOAST_FADE_MS = 300;
+/** An unseen finish keeps its green check this long, unless she opens the thread or the app. */
+const DONE_FRESH_MS = 15 * 60 * 1000;
 
 function toDisplay(display: Electron.Display): CatPetDisplay {
   return {
@@ -108,7 +124,17 @@ export class CatPetController {
   private petSent: LoadedCatPet | null = null;
   private panel: CatPetPanel = "none";
   private menuOpen = false;
-  private panelSize: { width: number; height: number } = { width: 296, height: 120 };
+  private toast: CatPetToast | null = null;
+  private toastSeq = 0;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private toastHover = false;
+  /** Each listed thread's kind in the last snapshot; null until the first one sets a baseline. */
+  private lastKinds: Map<string, CatPetSnapshot["threads"][number]["kind"]> | null = null;
+  /** When each unseen finish was first listed, and the ones she has since seen by opening the app. */
+  private doneSince = new Map<string, number>();
+  private doneSeen = new Set<string>();
+  private doneTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The window when nothing is open: her sprite over the pill zone. */
   private petBox: CatPetRect | null = null;
   private positions: CatPetSavedPositions = EMPTY_CAT_PET_POSITIONS;
   private drag: {
@@ -192,6 +218,8 @@ export class CatPetController {
       this.celebrateTimer,
       this.sleepTimer,
       this.snapshotTimer,
+      this.toastTimer,
+      this.doneTimer,
     ]) {
       if (timer !== null) clearTimeout(timer);
     }
@@ -235,9 +263,14 @@ export class CatPetController {
 
   setDebug(override: CatPetDebugOverride): void {
     const hadPanel = this.debug.panel !== undefined;
+    const hadToast = this.debug.toast;
     this.debug = override;
     if (override.panel !== undefined) this.panel = override.panel;
     else if (hadPanel) this.panel = "none";
+    if (override.toast !== undefined && override.toast !== hadToast) {
+      const thread = this.snapshotForPage()?.threads[override.toast];
+      if (thread !== undefined) this.showToast(thread);
+    }
     this.update();
   }
 
@@ -280,7 +313,76 @@ export class CatPetController {
     }
     this.lastCelebrateSeq = snapshot.celebrateSeq;
     this.snapshot = snapshot;
+    this.noticeChanges(snapshot);
     this.update();
+  }
+
+  /**
+   * A thread that just finished, failed or started asking for her pops up one line under the
+   * pill. The first snapshot only sets a baseline, so starting the app pops nothing up.
+   */
+  private noticeChanges(snapshot: CatPetSnapshot): void {
+    const kinds = new Map(
+      snapshot.threads.map((thread) => [`${thread.environmentId}:${thread.threadId}`, thread.kind]),
+    );
+    const before = this.lastKinds;
+    this.lastKinds = kinds;
+    if (before === null) return;
+    this.trackDone(Date.now());
+    // The first is the most urgent: the snapshot lists needs-you, then stopped, working, done.
+    const news = this.snapshotForPage()?.threads.find((thread) => {
+      const key = `${thread.environmentId}:${thread.threadId}`;
+      return thread.kind !== "working" && before.get(key) !== thread.kind;
+    });
+    if (news !== undefined) this.showToast(news);
+  }
+
+  private showToast(thread: CatPetSnapshot["threads"][number]): void {
+    if (!this.settings.taskPopups || this.panel === "list" || this.held) return;
+    this.toastSeq += 1;
+    this.toast = { id: this.toastSeq, thread, fading: false };
+    this.scheduleToast();
+  }
+
+  /** Counts down the pop-up's life; pointing at it holds it. */
+  private scheduleToast(): void {
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+    const toast = this.toast;
+    if (toast === null || this.toastHover) return;
+    if (!toast.fading) {
+      this.toastTimer = setTimeout(() => {
+        this.toastTimer = null;
+        if (this.toast === null) return;
+        this.toast = { ...this.toast, fading: true };
+        this.render();
+        this.scheduleToast();
+      }, TOAST_MS);
+      return;
+    }
+    this.toastTimer = setTimeout(() => {
+      this.toastTimer = null;
+      this.clearToast();
+    }, TOAST_FADE_MS);
+  }
+
+  private clearToast(): void {
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+    this.toastHover = false;
+    if (this.toast === null) return;
+    this.toast = null;
+    this.render();
+  }
+
+  private setToastHover(on: boolean): void {
+    if (this.toastHover === on) return;
+    this.toastHover = on;
+    if (on && this.toast?.fading === true) {
+      this.toast = { ...this.toast, fading: false };
+      this.render();
+    }
+    this.scheduleToast();
   }
 
   private celebrate(): void {
@@ -301,7 +403,13 @@ export class CatPetController {
       this.focusTimer = null;
       if (this.appFocused === focused) return;
       this.appFocused = focused;
-      if (this.settings.hideWhenAppFocused) this.update();
+      // Opening the app counts as seeing what finished.
+      if (focused && this.doneSince.size > 0) {
+        for (const key of this.doneSince.keys()) this.doneSeen.add(key);
+        this.update();
+      } else if (this.settings.hideWhenAppFocused) {
+        this.update();
+      }
     }, FOCUS_DEBOUNCE_MS);
   }
 
@@ -324,8 +432,56 @@ export class CatPetController {
         this.deps.log("cat pet debug snapshot rejected", error);
       }
     }
-    if (snapshot === null || this.settings.showTitles) return snapshot;
-    return { ...snapshot, threads: snapshot.threads.map((thread) => ({ ...thread, title: "" })) };
+    if (snapshot === null) return null;
+    const threads = snapshot.threads.filter(
+      (thread) =>
+        thread.kind !== "done" || this.doneFresh(`${thread.environmentId}:${thread.threadId}`),
+    );
+    return {
+      ...snapshot,
+      unreadDone: threads.filter((thread) => thread.kind === "done").length,
+      threads: this.settings.showTitles
+        ? threads
+        : threads.map((thread) => ({ ...thread, title: "" })),
+    };
+  }
+
+  private doneFresh(key: string): boolean {
+    const since = this.doneSince.get(key);
+    return since !== undefined && !this.doneSeen.has(key) && Date.now() - since < DONE_FRESH_MS;
+  }
+
+  /** Notes when each unseen finish first showed, forgets the ones that went, and wakes when the next one goes stale. */
+  private trackDone(now: number): void {
+    if (this.doneTimer !== null) clearTimeout(this.doneTimer);
+    this.doneTimer = null;
+    const listed = new Set(
+      (this.snapshot?.threads ?? [])
+        .filter((thread) => thread.kind === "done")
+        .map((thread) => `${thread.environmentId}:${thread.threadId}`),
+    );
+    for (const key of this.doneSince.keys()) {
+      if (!listed.has(key)) {
+        this.doneSince.delete(key);
+        this.doneSeen.delete(key);
+      }
+    }
+    for (const key of listed) if (!this.doneSince.has(key)) this.doneSince.set(key, now);
+    const next = Math.min(
+      ...[...this.doneSince]
+        .filter(([key]) => !this.doneSeen.has(key))
+        .map(([, since]) => since + DONE_FRESH_MS)
+        .filter((at) => at > now),
+    );
+    if (Number.isFinite(next)) {
+      this.doneTimer = setTimeout(
+        () => {
+          this.doneTimer = null;
+          this.update();
+        },
+        next - now + 50,
+      );
+    }
   }
 
   private appIsClosed(): boolean {
@@ -370,6 +526,7 @@ export class CatPetController {
   update(): void {
     const now = Date.now();
     this.scheduleSleep(now);
+    this.trackDone(now);
     const state = this.state(now);
     // Without macOS's windowless app, an open pet window would keep the app from quitting.
     const keepWindow =
@@ -408,7 +565,7 @@ export class CatPetController {
   }
 
   private ensurePetBox(): CatPetRect {
-    const size = this.petSize();
+    const size = catPetBaseSize(this.petSize());
     if (
       this.petBox !== null &&
       this.petBox.width === size.width &&
@@ -426,12 +583,42 @@ export class CatPetController {
     return this.petBox;
   }
 
+  /** The card slot under the pill: the task list, else a pop-up, else nothing. */
+  private cardSize(): { width: number; height: number } | null {
+    if (this.panel === "list") {
+      const rows = Math.min(this.snapshotForPage()?.threads.length ?? 0, CAT_PET_LIST_MAX);
+      if (rows === 0) return null;
+      return {
+        width: CAT_PET_CARD_WIDTH,
+        height: rows * CAT_PET_LIST_ROW_HEIGHT + CAT_PET_LIST_PADDING * 2 + CAT_PET_CARD_INSET * 2,
+      };
+    }
+    if (this.toast !== null) {
+      return { width: CAT_PET_CARD_WIDTH, height: CAT_PET_TOAST_HEIGHT + CAT_PET_CARD_INSET * 2 };
+    }
+    return null;
+  }
+
   private layout() {
     const box = this.ensurePetBox();
+    const pet = this.petSize();
     const display =
       displayAt({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, this.displays()) ??
       toDisplay(Electron.screen.getPrimaryDisplay());
-    return layoutCatPetWindow(box, this.panel === "none" ? null : this.panelSize, display.workArea);
+    const card = this.cardSize();
+    const layout = layoutCatPetWindow(box, pet, card, display.workArea);
+    return {
+      window: layout.window,
+      pet: { x: layout.base.x + Math.round((box.width - pet.width) / 2), y: layout.base.y },
+      pill: {
+        x: layout.base.x + Math.round(box.width / 2),
+        y: layout.base.y + pet.height + PILL_GAP,
+      },
+      card:
+        layout.card === null || card === null
+          ? null
+          : { ...layout.card, width: card.width, height: card.height },
+    };
   }
 
   private applyBounds(): void {
@@ -467,13 +654,13 @@ export class CatPetController {
             },
       state: this.state(Date.now()),
       snapshot: this.snapshotForPage(),
-      appClosed: this.appIsClosed(),
       motion: this.settings.motion,
       stillWhenIdle: this.deps.onBattery(),
       paused: this.locked || !window.isVisible(),
       petSize: this.petSize(),
-      layout: { pet: layout.pet, panel: layout.panel },
+      layout: { pet: layout.pet, pill: layout.pill, card: layout.card },
       panel: this.panel,
+      toast: this.toast,
       menuOpen: this.menuOpen,
       opacity: this.settings.opacity / 100,
       clickThrough: this.deps.platform !== "linux",
@@ -502,8 +689,8 @@ export class CatPetController {
         fullscreenable: false,
         skipTaskbar: true,
         alwaysOnTop: true,
-        // Linux has no setFocusable, so its window stays focusable for the tray's keys; it is
-        // still only ever shown inactive.
+        // Linux has no focusable:false that keeps the window manager's stacking, so its window
+        // stays focusable; it is still only ever shown inactive, and never asks for keys.
         ...(mac ? { type: "panel" } : this.deps.platform === "win32" ? { focusable: false } : {}),
         webPreferences: {
           preload: this.deps.preloadPath,
@@ -554,6 +741,7 @@ export class CatPetController {
   private destroyWindow(): void {
     this.stopDrag();
     this.panel = "none";
+    this.clearToast();
     const window = this.window;
     this.window = null;
     this.pageReady = false;
@@ -594,18 +782,6 @@ export class CatPetController {
       case "pointer":
         this.applyClickThrough(message.over || this.drag !== null);
         return;
-      case "hover":
-        if (message.on && this.panel === "none" && this.drag === null) this.setPanel("bubble");
-        else if (!message.on && this.panel === "bubble") this.setPanel("none");
-        return;
-      case "panel-size": {
-        const width = Math.min(Math.max(Math.round(message.width), 120), 480);
-        const height = Math.min(Math.max(Math.round(message.height), 40), 640);
-        if (width === this.panelSize.width && height === this.panelSize.height) return;
-        this.panelSize = { width, height };
-        this.render();
-        return;
-      }
       case "press":
         this.startDrag();
         return;
@@ -613,49 +789,38 @@ export class CatPetController {
         this.endDrag();
         return;
       case "open":
+        this.closePanel();
+        this.clearToast();
         if (message.environmentId !== undefined && message.threadId !== undefined) {
           this.openThread(message.environmentId, message.threadId);
         } else {
           void this.deps.activateApp();
         }
-        this.closePanel();
         return;
       case "new-thread":
         this.closePanel();
         this.sendToApp({ type: "new-thread" });
         return;
-      case "tray":
-        this.setPanel(message.open ? "tray" : "none");
+      case "list":
+        this.setPanel(message.open ? "list" : "none");
+        return;
+      case "toast-hover":
+        this.setToastHover(message.on);
         return;
       case "menu":
         this.showMenu();
-        return;
-      case "nudge":
-        this.nudge(message.dx, message.dy);
-        return;
-      case "reset-position":
-        this.resetPosition();
         return;
     }
   }
 
   private setPanel(panel: CatPetPanel): void {
     if (this.debug.panel !== undefined) return;
+    // An empty list just doesn't open.
+    if (panel === "list" && (this.snapshotForPage()?.threads.length ?? 0) === 0) panel = "none";
     if (panel === this.panel) return;
-    const window = this.window;
-    const focusable = this.deps.platform === "win32" && window !== null && !window.isDestroyed();
-    if (panel === "tray" && window !== null && !window.isDestroyed()) {
-      if (focusable) window.setFocusable(true);
-      this.panel = panel;
-      this.render();
-      // The tray takes keys (arrows, Esc). On Linux show() activates where focus() is refused;
-      // elsewhere it could activate the whole app, so focus() alone (a panel on macOS).
-      if (this.deps.platform === "linux") window.show();
-      window.focus();
-      return;
-    }
-    if (this.panel === "tray" && focusable) window.setFocusable(false);
     this.panel = panel;
+    // The list shows everything a pop-up would.
+    if (panel === "list") this.clearToast();
     this.render();
   }
 
@@ -663,13 +828,20 @@ export class CatPetController {
     if (this.panel !== "none") this.setPanel("none");
   }
 
+  /**
+   * A click (a press that didn't drag) brings Catgirl Code forward, opening a window if none is
+   * open. "Shows tasks" opens her list instead, while there is one.
+   */
   private click(): void {
-    const urgent = this.snapshot?.threads.find((thread) => thread.kind !== "working");
-    if (urgent !== undefined && !this.appIsClosed()) {
-      this.openThread(urgent.environmentId, urgent.threadId);
-    } else {
-      void this.deps.activateApp();
+    if (
+      this.settings.clickAction === "tasks" &&
+      (this.snapshotForPage()?.threads.length ?? 0) > 0
+    ) {
+      this.setPanel(this.panel === "list" ? "none" : "list");
+      return;
     }
+    this.closePanel();
+    void this.deps.activateApp();
   }
 
   private openThread(environmentId: string, threadId: string): void {
@@ -761,7 +933,31 @@ export class CatPetController {
         click: () =>
           this.updateSettings({ showWhen: this.settings.showWhen === "busy" ? "always" : "busy" }),
       },
+      {
+        label: "Clicking her",
+        submenu: [
+          {
+            label: "Opens Catgirl Code",
+            type: "radio",
+            checked: this.settings.clickAction === "app",
+            click: () => this.updateSettings({ clickAction: "app" }),
+          },
+          {
+            label: "Shows tasks",
+            type: "radio",
+            checked: this.settings.clickAction === "tasks",
+            click: () => this.updateSettings({ clickAction: "tasks" }),
+          },
+        ],
+      },
+      {
+        label: "Task pop-ups",
+        type: "checkbox",
+        checked: this.settings.taskPopups,
+        click: () => this.updateSettings({ taskPopups: !this.settings.taskPopups }),
+      },
       { type: "separator" },
+      { label: "Move her back to the corner", click: () => this.resetPosition() },
       { label: "Hide pet", click: () => this.updateSettings({ enabled: false }) },
       { label: "Pet settings…", click: () => this.sendToApp({ type: "open-settings" }) },
     ]);
@@ -800,6 +996,7 @@ export class CatPetController {
       drag.moved = true;
       this.held = true;
       this.panel = "none";
+      this.clearToast();
       this.update();
     }
     this.petBox = { ...drag.box, x: drag.box.x + dx, y: drag.box.y + dy };
@@ -831,18 +1028,6 @@ export class CatPetController {
     this.deps.writePositions(saved);
   }
 
-  private nudge(dx: number, dy: number): void {
-    const box = this.ensurePetBox();
-    const display = displayAt(
-      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-      this.displays(),
-    );
-    const moved = { ...box, x: box.x + dx, y: box.y + dy };
-    const point = display === null ? moved : clampToArea(moved, box, display.workArea);
-    this.savePosition({ ...box, ...point });
-    this.render();
-  }
-
   private resetPosition(): void {
     const box = this.ensurePetBox();
     const display = displayAt(
@@ -853,7 +1038,7 @@ export class CatPetController {
     this.positions = forgetCatPetPosition(this.positions, catPetDisplayKey(display));
     this.deps.writePositions(this.positions);
     this.petBox = null;
-    this.setPanel("none");
+    this.closePanel();
     this.render();
   }
 

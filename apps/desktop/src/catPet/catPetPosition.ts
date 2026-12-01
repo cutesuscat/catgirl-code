@@ -39,7 +39,7 @@ export function catPetDisplayKey(display: CatPetDisplay): string {
 const clampNumber = (value: number, min: number, max: number) =>
   Math.round(Math.min(Math.max(value, min), Math.max(min, max)));
 
-export function clampToArea(
+function clampToArea(
   point: { readonly x: number; readonly y: number },
   size: { readonly width: number; readonly height: number },
   area: CatPetRect,
@@ -142,38 +142,77 @@ export function forgetCatPetPosition(
   return { spots, lastDisplayKey: displayKey };
 }
 
-const GAP = 6;
+/** Below her sprite: room for the pill, idle or opened into buttons, with its shadow. */
+const CAT_PET_PILL_ZONE = 60;
+/** The widest the opened pill gets, so a card beside her clears it. */
+const CAT_PET_PILL_MAX_WIDTH = 120;
+/** The task list and the pop-up, with room for their shadow. */
+export const CAT_PET_CARD_WIDTH = 256;
+const GAP = 4;
 
 /**
- * The window around the pet and its open bubble or tray. The pet stays where it is on screen;
- * the panel goes above it when there is room, else below, kept inside the work area.
+ * The window when nothing is open: her sprite, centred, over the pill zone. It is as wide as a
+ * card, so a card under her only ever makes the window taller and she never moves on screen.
+ */
+export function catPetBaseSize(pet: { readonly width: number; readonly height: number }): {
+  readonly width: number;
+  readonly height: number;
+} {
+  return {
+    width: Math.max(pet.width, CAT_PET_CARD_WIDTH),
+    height: pet.height + CAT_PET_PILL_ZONE,
+  };
+}
+
+export type CatPetCardPlacement = "below" | "left" | "right";
+
+/**
+ * The window around her base box and an open card (the task list or a pop-up). The card goes
+ * under the pill when the work area has room, else beside her on the roomier side, level with
+ * the pill. Nothing ever goes above or over her, and the base box keeps its place on screen.
  */
 export function layoutCatPetWindow(
-  pet: CatPetRect,
-  panel: { readonly width: number; readonly height: number } | null,
+  base: CatPetRect,
+  pet: { readonly width: number; readonly height: number },
+  card: { readonly width: number; readonly height: number } | null,
   area: CatPetRect,
 ): {
   readonly window: CatPetRect;
-  readonly pet: { readonly x: number; readonly y: number };
-  readonly panel: { readonly x: number; readonly y: number; readonly above: boolean } | null;
+  readonly base: { readonly x: number; readonly y: number };
+  readonly card: {
+    readonly x: number;
+    readonly y: number;
+    readonly placement: CatPetCardPlacement;
+  } | null;
 } {
-  if (panel === null) {
-    return { window: pet, pet: { x: 0, y: 0 }, panel: null };
+  if (card === null) {
+    return { window: base, base: { x: 0, y: 0 }, card: null };
   }
-  const above = pet.y - area.y >= panel.height + GAP;
-  const panelX = clampNumber(
-    pet.x + pet.width / 2 - panel.width / 2,
-    area.x,
-    area.x + area.width - panel.width,
-  );
-  const panelY = above ? pet.y - GAP - panel.height : pet.y + pet.height + GAP;
-  const left = Math.min(pet.x, panelX);
-  const top = Math.min(pet.y, panelY);
-  const right = Math.max(pet.x + pet.width, panelX + panel.width);
-  const bottom = Math.max(pet.y + pet.height, panelY + panel.height);
+  const centre = base.x + base.width / 2;
+  const bottom = area.y + area.height;
+  let placement: CatPetCardPlacement;
+  let cardX: number;
+  let cardY: number;
+  if (base.y + base.height + card.height <= bottom) {
+    placement = "below";
+    cardX = Math.round(centre - card.width / 2);
+    cardY = base.y + base.height;
+  } else {
+    // Clear of her sprite and of the opened pill under it.
+    const half = Math.max(pet.width, CAT_PET_PILL_MAX_WIDTH) / 2 + GAP;
+    const roomRight = area.x + area.width - (centre + half);
+    const roomLeft = centre - half - area.x;
+    placement = roomRight >= card.width || roomRight >= roomLeft ? "right" : "left";
+    cardX = Math.round(placement === "right" ? centre + half : centre - half - card.width);
+    cardY = clampNumber(base.y + base.height - card.height, area.y, bottom - card.height);
+  }
+  const left = Math.min(base.x, cardX);
+  const top = Math.min(base.y, cardY);
+  const right = Math.max(base.x + base.width, cardX + card.width);
+  const end = Math.max(base.y + base.height, cardY + card.height);
   return {
-    window: { x: left, y: top, width: right - left, height: bottom - top },
-    pet: { x: pet.x - left, y: pet.y - top },
-    panel: { x: panelX - left, y: panelY - top, above },
+    window: { x: left, y: top, width: right - left, height: end - top },
+    base: { x: base.x - left, y: base.y - top },
+    card: { x: cardX - left, y: cardY - top, placement },
   };
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  CAT_PET_CARD_WIDTH,
   EMPTY_CAT_PET_POSITIONS,
+  catPetBaseSize,
   catPetDisplayKey,
   forgetCatPetPosition,
   layoutCatPetWindow,
@@ -78,29 +80,52 @@ describe("resolveCatPetPosition", () => {
 
 describe("layoutCatPetWindow", () => {
   const area = laptop.workArea;
-  it("is just the pet with no panel", () => {
-    const pet = { x: 500, y: 600, ...size };
-    expect(layoutCatPetWindow(pet, null, area)).toEqual({
-      window: pet,
-      pet: { x: 0, y: 0 },
-      panel: null,
+  const base = (x: number, y: number) => ({ x, y, ...catPetBaseSize(size) });
+  const list = { width: CAT_PET_CARD_WIDTH, height: 180 };
+
+  it("leaves room under her for the pill, as wide as a card", () => {
+    expect(catPetBaseSize(size)).toEqual({ width: CAT_PET_CARD_WIDTH, height: 139 + 60 });
+    expect(catPetBaseSize({ width: 384, height: 416 })).toEqual({ width: 384, height: 476 });
+  });
+
+  it("is just the base box with nothing open", () => {
+    const box = base(500, 300);
+    expect(layoutCatPetWindow(box, size, null, area)).toEqual({
+      window: box,
+      base: { x: 0, y: 0 },
+      card: null,
     });
   });
 
-  it("puts the panel above the pet, centred, without moving the pet on screen", () => {
-    const pet = { x: 500, y: 600, ...size };
-    const layout = layoutCatPetWindow(pet, { width: 296, height: 120 }, area);
-    expect(layout.panel?.above).toBe(true);
-    expect(layout.window.x + layout.pet.x).toBe(500);
-    expect(layout.window.y + layout.pet.y).toBe(600);
-    expect(layout.window.width).toBe(296);
+  it("puts a card under the pill by only growing the window downward", () => {
+    const box = base(500, 300);
+    const layout = layoutCatPetWindow(box, size, list, area);
+    expect(layout.card?.placement).toBe("below");
+    expect(layout.window).toEqual({ x: 500, y: 300, width: box.width, height: box.height + 180 });
+    expect(layout.base).toEqual({ x: 0, y: 0 });
+    expect(layout.card?.y).toBe(box.height);
   });
 
-  it("goes below when there is no room above, and stays inside the work area", () => {
-    const pet = { x: 1300, y: 40, ...size };
-    const layout = layoutCatPetWindow(pet, { width: 296, height: 120 }, area);
-    expect(layout.panel?.above).toBe(false);
-    expect(layout.window.x + layout.window.width).toBeLessThanOrEqual(1440);
-    expect(layout.window.x + layout.pet.x).toBe(1300);
+  it("puts the card beside her, never above, when the bottom of the screen is near", () => {
+    // In the bottom-right corner: no room under her or to her right.
+    const corner = base(1440 - CAT_PET_CARD_WIDTH - 24, 25 + 805 - 199 - 24);
+    const layout = layoutCatPetWindow(corner, size, list, area);
+    expect(layout.card?.placement).toBe("left");
+    // She stays where she was on screen.
+    expect(layout.window.x + layout.base.x).toBe(corner.x);
+    expect(layout.window.y + layout.base.y).toBe(corner.y);
+    // The card ends level with the pill zone and clears her sprite.
+    const card = layout.card!;
+    expect(layout.window.y + card.y + list.height).toBe(corner.y + corner.height);
+    expect(layout.window.x + card.x + list.width).toBeLessThanOrEqual(
+      corner.x + corner.width / 2 - size.width / 2,
+    );
+    expect(layout.window.y + layout.window.height).toBeLessThanOrEqual(25 + 805);
+  });
+
+  it("goes to her right at the bottom-left of the screen", () => {
+    const layout = layoutCatPetWindow(base(0, 25 + 805 - 199), size, list, area);
+    expect(layout.card?.placement).toBe("right");
+    expect(layout.base.x).toBe(0);
   });
 });
