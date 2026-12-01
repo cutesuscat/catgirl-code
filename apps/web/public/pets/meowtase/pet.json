@@ -10,6 +10,7 @@
       "height": 208
     },
     "imageRendering": "pixelated",
+    "accent": "#dc6619",
     "animations": {
       "idle": {
         "row": 0,
