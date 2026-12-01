@@ -56,6 +56,12 @@ const CatPetSettingsFields = Schema.Struct({
   overFullScreen: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   motion: CatPetMotion.pipe(Schema.withDecodingDefault(Effect.succeed("system" as const))),
   showTitles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** What a click on her does: bring the app forward, or open her task list. Dragging always moves her. */
+  clickAction: Schema.Literals(["app", "tasks"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("app" as const)),
+  ),
+  /** A one-line pop-up under her when a task finishes, fails or needs you. */
+  taskPopups: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** An Electron accelerator such as `Control+Alt+P`; empty means no global shortcut. */
   shortcut: Schema.String.check(Schema.isMaxLength(64)).pipe(
     Schema.withDecodingDefault(Effect.succeed("")),

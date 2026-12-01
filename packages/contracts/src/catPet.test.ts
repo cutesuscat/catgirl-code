@@ -24,6 +24,8 @@ describe("CatPetSettings", () => {
       overFullScreen: false,
       motion: "system",
       showTitles: true,
+      clickAction: "app",
+      taskPopups: true,
       shortcut: "",
       customPets: true,
     });
