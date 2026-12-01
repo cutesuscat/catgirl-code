@@ -287,7 +287,7 @@ export function CatPetSettingsSection() {
       </SettingsRow>
       <SettingsRow
         title="Size"
-        description="Pixel pets keep whole-pixel sizes to stay crisp, so Meowtase is the same at XS and S."
+        description="Pixel pets keep whole-pixel sizes to stay crisp, so Meowtase, Zoomiase and Napase are the same at XS and S."
         control={
           <Slider
             id="cat-pet-size"

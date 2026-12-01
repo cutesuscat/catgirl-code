@@ -1,7 +1,12 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { CatPetSettings, CatPetSnapshot, DEFAULT_CAT_PET_SETTINGS } from "./catPet.ts";
+import {
+  BUILT_IN_CAT_PET_IDS,
+  CatPetSettings,
+  CatPetSnapshot,
+  DEFAULT_CAT_PET_SETTINGS,
+} from "./catPet.ts";
 import { ClientSettingsPatch, ClientSettingsSchema, DEFAULT_CLIENT_SETTINGS } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeSync(ClientSettingsSchema);
@@ -61,6 +66,22 @@ describe("CatPetSettings", () => {
       petPicked: true,
     });
     expect(decodePetSettings({ petId: "meowtase", petPicked: true }).petPicked).toBe(true);
+  });
+
+  it("bundles the three site catgirls beside the vector pets, with Meowtase the default", () => {
+    expect(BUILT_IN_CAT_PET_IDS).toEqual([
+      "marmalade",
+      "clementine",
+      "cinnamon",
+      "meowtase",
+      "zoomiase",
+      "napase",
+    ]);
+    expect(BUILT_IN_CAT_PET_IDS).toContain(DEFAULT_CAT_PET_SETTINGS.petId);
+    expect(decodePetSettings({ petId: "napase" })).toMatchObject({
+      petId: "napase",
+      petPicked: true,
+    });
   });
 
   it("moves the first build's sizes onto the slider's stops and saves the new ones", () => {
