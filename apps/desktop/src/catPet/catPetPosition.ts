@@ -39,13 +39,18 @@ export function catPetDisplayKey(display: CatPetDisplay): string {
 const clampNumber = (value: number, min: number, max: number) =>
   Math.round(Math.min(Math.max(value, min), Math.max(min, max)));
 
+/**
+ * `slack` is how far the box may hang past the left and right edges of the work area: the
+ * transparent margin beside her, so she can sit right at the edge although her box is wider.
+ */
 function clampToArea(
   point: { readonly x: number; readonly y: number },
   size: { readonly width: number; readonly height: number },
   area: CatPetRect,
+  slack = 0,
 ): { readonly x: number; readonly y: number } {
   return {
-    x: clampNumber(point.x, area.x, area.x + area.width - size.width),
+    x: clampNumber(point.x, area.x - slack, area.x + area.width - size.width + slack),
     y: clampNumber(point.y, area.y, area.y + area.height - size.height),
   };
 }
@@ -79,6 +84,7 @@ export function resolveCatPetPosition(
   displays: readonly CatPetDisplay[],
   primary: CatPetDisplay,
   size: { readonly width: number; readonly height: number },
+  slack = 0,
 ): { readonly x: number; readonly y: number } {
   const byKey = new Map(displays.map((display) => [catPetDisplayKey(display), display] as const));
   const last = saved.lastDisplayKey === null ? undefined : byKey.get(saved.lastDisplayKey);
@@ -88,20 +94,22 @@ export function resolveCatPetPosition(
   if (spot === undefined) {
     return clampToArea(
       {
-        x: area.x + area.width - size.width - EDGE,
+        x: area.x + area.width - size.width + slack - EDGE,
         y: area.y + area.height - size.height - EDGE,
       },
       size,
       area,
+      slack,
     );
   }
   return clampToArea(
     {
-      x: area.x + spot.xFrac * Math.max(1, area.width - size.width),
+      x: area.x - slack + spot.xFrac * Math.max(1, area.width - size.width + 2 * slack),
       y: area.y + spot.yFrac * Math.max(1, area.height - size.height),
     },
     size,
     area,
+    slack,
   );
 }
 
@@ -110,11 +118,12 @@ export function rememberCatPetPosition(
   saved: CatPetSavedPositions,
   box: CatPetRect,
   displays: readonly CatPetDisplay[],
+  slack = 0,
 ): { readonly saved: CatPetSavedPositions; readonly clamped: { x: number; y: number } } {
   const display = displayAt({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, displays);
   if (display === null) return { saved, clamped: { x: box.x, y: box.y } };
   const area = display.workArea;
-  const clamped = clampToArea(box, box, area);
+  const clamped = clampToArea(box, box, area, slack);
   const fraction = (offset: number, room: number) =>
     room <= 0 ? 0 : Math.min(1, Math.max(0, offset / room));
   const key = catPetDisplayKey(display);
@@ -123,7 +132,7 @@ export function rememberCatPetPosition(
       spots: {
         ...saved.spots,
         [key]: {
-          xFrac: fraction(clamped.x - area.x, area.width - box.width),
+          xFrac: fraction(clamped.x - area.x + slack, area.width - box.width + 2 * slack),
           yFrac: fraction(clamped.y - area.y, area.height - box.height),
         },
       },
@@ -164,6 +173,15 @@ export function catPetBaseSize(pet: { readonly width: number; readonly height: n
   };
 }
 
+/**
+ * How far her box may hang off the side of the screen: the transparent room beside her sprite
+ * and the opened pill under it, so both stay fully on screen with her right at the edge.
+ */
+export function catPetSideSlack(pet: { readonly width: number; readonly height: number }): number {
+  const visible = Math.max(pet.width, CAT_PET_PILL_MAX_WIDTH);
+  return Math.max(0, Math.floor((catPetBaseSize(pet).width - visible) / 2));
+}
+
 export type CatPetCardPlacement = "below" | "left" | "right";
 
 /**
@@ -195,7 +213,8 @@ export function layoutCatPetWindow(
   let cardY: number;
   if (base.y + base.height + card.height <= bottom) {
     placement = "below";
-    cardX = Math.round(centre - card.width / 2);
+    // Centred under her, but kept on screen when she sits at its edge.
+    cardX = clampNumber(centre - card.width / 2, area.x, area.x + area.width - card.width);
     cardY = base.y + base.height;
   } else {
     // Clear of her sprite and of the opened pill under it.

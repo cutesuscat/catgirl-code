@@ -5,6 +5,7 @@ import {
   EMPTY_CAT_PET_POSITIONS,
   catPetBaseSize,
   catPetDisplayKey,
+  catPetSideSlack,
   forgetCatPetPosition,
   layoutCatPetWindow,
   rememberCatPetPosition,
@@ -75,6 +76,71 @@ describe("resolveCatPetPosition", () => {
       laptop,
     ]);
     expect(forgetCatPetPosition(saved, catPetDisplayKey(laptop)).spots).toEqual({});
+  });
+});
+
+describe("her box at the edge of the screen", () => {
+  const pet = { width: 128, height: 139 };
+  const box = catPetBaseSize(pet);
+  const slack = catPetSideSlack(pet);
+  const area = laptop.workArea;
+  const spriteLeft = (x: number) => x + (box.width - pet.width) / 2;
+
+  it("lets her sprite, not her wider transparent box, touch either side", () => {
+    expect(slack).toBe((CAT_PET_CARD_WIDTH - 128) / 2);
+    const right = rememberCatPetPosition(
+      EMPTY_CAT_PET_POSITIONS,
+      { x: 1440 - box.width + 60, y: 300, ...box },
+      [laptop],
+      slack,
+    );
+    // Dropped with only transparent margin off screen: she stays exactly there.
+    expect(right.clamped.x).toBe(1440 - box.width + 60);
+    const far = rememberCatPetPosition(
+      EMPTY_CAT_PET_POSITIONS,
+      { x: 1440, y: 300, ...box },
+      [laptop],
+      slack,
+    );
+    expect(spriteLeft(far.clamped.x) + pet.width).toBe(1440);
+    expect(resolveCatPetPosition(far.saved, [laptop], laptop, box, slack).x).toBe(far.clamped.x);
+    const left = rememberCatPetPosition(
+      EMPTY_CAT_PET_POSITIONS,
+      { x: -500, y: 300, ...box },
+      [laptop],
+      slack,
+    );
+    expect(spriteLeft(left.clamped.x)).toBe(0);
+  });
+
+  it("keeps the opened pill on screen for a small pet", () => {
+    const small = { width: 64, height: 70 };
+    const smallBox = catPetBaseSize(small);
+    const { clamped } = rememberCatPetPosition(
+      EMPTY_CAT_PET_POSITIONS,
+      { x: -500, y: 300, ...smallBox },
+      [laptop],
+      catPetSideSlack(small),
+    );
+    expect(clamped.x + smallBox.width / 2 - 120 / 2).toBe(0);
+  });
+
+  it("starts 24 px from the corner, measured from her sprite", () => {
+    const start = resolveCatPetPosition(EMPTY_CAT_PET_POSITIONS, [laptop], laptop, box, slack);
+    expect(spriteLeft(start.x) + pet.width).toBe(1440 - 24);
+  });
+
+  it("keeps a card under her on screen when she is at the edge", () => {
+    const x = 1440 - box.width + slack;
+    const layout = layoutCatPetWindow(
+      { x, y: 300, ...box },
+      pet,
+      { width: 288, height: 120 },
+      area,
+    );
+    expect(layout.card?.placement).toBe("below");
+    expect(layout.window.x + layout.card!.x + 288).toBe(1440);
+    expect(layout.window.x + layout.base.x).toBe(x);
   });
 });
 

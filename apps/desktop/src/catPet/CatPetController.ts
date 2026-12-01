@@ -43,6 +43,7 @@ import {
   EMPTY_CAT_PET_POSITIONS,
   catPetBaseSize,
   catPetDisplayKey,
+  catPetSideSlack,
   displayAt,
   forgetCatPetPosition,
   layoutCatPetWindow,
@@ -579,6 +580,7 @@ export class CatPetController {
       this.displays(),
       toDisplay(Electron.screen.getPrimaryDisplay()),
       size,
+      catPetSideSlack(this.petSize()),
     );
     this.petBox = { ...point, ...size };
     return this.petBox;
@@ -1023,7 +1025,12 @@ export class CatPetController {
   }
 
   private savePosition(box: CatPetRect): void {
-    const { saved, clamped } = rememberCatPetPosition(this.positions, box, this.displays());
+    const { saved, clamped } = rememberCatPetPosition(
+      this.positions,
+      box,
+      this.displays(),
+      catPetSideSlack(this.petSize()),
+    );
     this.positions = saved;
     this.petBox = { ...box, ...clamped };
     this.deps.writePositions(saved);
