@@ -64,6 +64,40 @@ export function exhaustedUsageWindow(
   }
 }
 
+/**
+ * Full windows that stop every model of the provider until they reset, by the rules of
+ * `exhaustedUsageWindow`. A window for one model (Claude's weekly Fable allowance) or one
+ * plan leaves the rest usable, so it is not here.
+ */
+export function providerWideExhaustedWindows(
+  provider: ServerProvider,
+  now: number,
+): ServerProviderUsageWindow[] {
+  const windows = provider.usageLimits?.windows ?? [];
+  const hasPlanWindows = windows.some(
+    (window) => window.id === "primary" || window.id === "secondary",
+  );
+  return windows.filter((window) => {
+    if ((window.usedPercent ?? 0) < 100) return false;
+    if (window.modelIds !== undefined || window.providerIds !== undefined) return false;
+    const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+    if (Number.isFinite(resetsAt) && resetsAt <= now) return false;
+    switch (provider.driver) {
+      case "claudeAgent":
+        // `seven_day_<model>` is a model's own weekly allowance; see `windowLimitsModel`.
+        return window.id === "five_hour" || !window.id.startsWith("seven_day_");
+      case "cursor":
+        return window.id === "apiPercentUsed";
+      case "codex":
+        return window.id !== "individual" || !hasPlanWindows;
+      case "opencode":
+        return !window.id.startsWith("go_");
+      default:
+        return true;
+    }
+  });
+}
+
 export function resolveNewThreadModelSelection(input: {
   readonly defaultSelection: ModelSelection | null;
   readonly explicitSelection?: ModelSelection | null;

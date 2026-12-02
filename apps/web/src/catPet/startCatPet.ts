@@ -6,6 +6,7 @@ import {
   type CatPetUsageLimit,
 } from "@t3tools/client-runtime/state/cat-pet";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { providerWideExhaustedWindows } from "@t3tools/shared/usageLimits";
 import {
   CatPetSettings,
   type CatgirlPetBridge,
@@ -52,19 +53,21 @@ function readOpenThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : `${ref.environmentId}:${ref.threadId}`;
 }
 
-/** Providers with a usage window at 100%, on machines that are connected now. */
+/**
+ * Providers out of usage for every model, on machines that are connected now. A model's own
+ * allowance (Claude's weekly Fable one) leaves the others working, so it does not count.
+ */
 function fullUsageLimits(
   configs: ReadonlyMap<string, ServerConfig>,
   connected: ReadonlySet<string>,
+  now: number,
 ): CatPetUsageLimit[] {
   const limits: CatPetUsageLimit[] = [];
   for (const [environmentId, config] of configs) {
     if (!connected.has(environmentId)) continue;
     for (const provider of config.providers) {
       if (!provider.enabled) continue;
-      const full = (provider.usageLimits?.windows ?? []).filter(
-        (window) => window.usedPercent >= 100,
-      );
+      const full = providerWideExhaustedWindows(provider, now);
       if (full.length === 0) continue;
       const resets = full
         .map((window) => window.resetsAt ?? null)
@@ -164,12 +167,14 @@ export function startCatPet(registry: AtomRegistry.AtomRegistry, router: AnyRout
       isWorking: isThreadWorking,
       classify: classifyCatPetThread,
       openThreadKey,
-      usageLimits: fullUsageLimits(configs, connected),
+      usageLimits: fullUsageLimits(configs, connected, now),
     });
     memory = result.memory;
-    // A snooze that ends changes no atom, so look again when the next one does.
+    // A snooze or a usage limit that ends changes no atom, so look again when the next one does.
     const nextWake = Math.min(
-      ...shells.map((shell) => Date.parse(shell.snoozedUntil ?? "")).filter((at) => at > now),
+      ...[...shells.map((shell) => shell.snoozedUntil), result.snapshot.limit?.resetsAt]
+        .map((at) => Date.parse(at ?? ""))
+        .filter((at) => at > now),
     );
     if (Number.isFinite(nextWake)) {
       wakeTimer = setTimeout(update, Math.min(nextWake - now + 50, 2 ** 31 - 1));

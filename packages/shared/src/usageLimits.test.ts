@@ -4,6 +4,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
+  type ServerProviderUsageWindow,
   type UsageLimitSourceAccount,
   UsageLimitSourceId,
 } from "@t3tools/contracts";
@@ -23,6 +24,7 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  providerWideExhaustedWindows,
   usesChatGptSharing,
   resolveNewThreadModelSelection,
 } from "./usageLimits.ts";
@@ -2032,5 +2034,57 @@ describe("ChatGPT sharing presentation", () => {
         auth: { status: "unauthenticated", subscriptionSharing: true },
       }),
     ).toBe(false);
+  });
+});
+
+describe("providerWideExhaustedWindows", () => {
+  const ids = (
+    driver: string,
+    windows: ReadonlyArray<Partial<ServerProviderUsageWindow> & { id: string }>,
+  ) =>
+    providerWideExhaustedWindows(
+      provider({
+        driver: ProviderDriverKind.make(driver),
+        usageLimits: {
+          checkedAt: "2026-09-03T11:00:00.000Z",
+          windows: windows.map((entry) => ({ ...window, usedPercent: 100, ...entry })),
+        },
+      }),
+      now,
+    ).map((entry) => entry.id);
+
+  it("leaves out a model's own weekly allowance", () => {
+    expect(ids("claudeAgent", [{ id: "seven_day_fable", kind: "weekly" }])).toEqual([]);
+    expect(
+      ids("claudeAgent", [
+        { id: "five_hour" },
+        { id: "seven_day", kind: "weekly" },
+        { id: "seven_day_fable", kind: "weekly" },
+      ]),
+    ).toEqual(["five_hour", "seven_day"]);
+  });
+  it("leaves out windows that are not full, have reset, or cover some models", () => {
+    expect(
+      ids("codex", [
+        { id: "a", usedPercent: 99 },
+        { id: "b", resetsAt: "2026-09-03T11:59:00.000Z" },
+        { id: "c", modelIds: ["gpt-5.5"] },
+        { id: "d", resetsAt: undefined },
+      ]),
+    ).toEqual(["d"]);
+  });
+  it.each([
+    ["cursor", ["autoPercentUsed"], []],
+    ["cursor", ["autoPercentUsed", "apiPercentUsed"], ["apiPercentUsed"]],
+    ["codex", ["individual"], ["individual"]],
+    ["codex", ["individual", "primary"], ["primary"]],
+    ["opencode", ["go_weekly"], []],
+  ] as const)("%s %j", (driver, full, expected) => {
+    expect(
+      ids(
+        driver,
+        full.map((id) => ({ id })),
+      ),
+    ).toEqual(expected);
   });
 });
