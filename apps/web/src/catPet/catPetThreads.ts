@@ -56,6 +56,14 @@ export function classifyCatPetThread(thread: Shell): CatPetThreadState {
         : "other",
     // A runtime failure with no failed run has nothing to date it, so it counts, as in the sidebar.
     failureUnseen: run?.status === "failed" ? hasUnseenRunFailure(thread) : true,
+    // Without a provider name the pill says only how many threads hit a limit.
+    limit:
+      status === "limited" && thread.runtime?.providerName
+        ? {
+            label: thread.runtime.providerName,
+            resetsAt: thread.runtime.usageLimitResetAt ?? null,
+          }
+        : null,
     completionUnseen:
       !Number.isNaN(completedAt) && (Number.isNaN(visitedAt) || completedAt > visitedAt),
     runId: run?.runId ?? null,

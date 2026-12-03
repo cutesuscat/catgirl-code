@@ -23,10 +23,11 @@ function shell(
     environmentId?: EnvironmentId;
     running?: boolean;
     needsInput?: boolean;
+    limited?: boolean;
     subagentOf?: string;
   } & Partial<Pick<EnvironmentThreadShell, "settledOverride" | "snoozedUntil" | "snoozedAt">> = {},
 ): EnvironmentThreadShell {
-  const { environmentId = MAC, running, needsInput, subagentOf, ...rest } = options;
+  const { environmentId = MAC, running, needsInput, limited, subagentOf, ...rest } = options;
   const base = makeThreadFixture({
     id: ThreadId.make(id),
     environmentId,
@@ -52,7 +53,18 @@ function shell(
           lastError: null,
           updatedAt: earlier,
         }
-      : null,
+      : limited
+        ? {
+            status: "failed",
+            activeRunId: null,
+            providerInstanceId: base.providerInstanceId,
+            providerName: "Claude",
+            lastError: "You've hit your limit",
+            lastErrorClass: "usage_limit",
+            usageLimitResetAt: later,
+            updatedAt: earlier,
+          }
+        : null,
     hasPendingUserInput: needsInput === true,
     ...rest,
   };
@@ -79,7 +91,6 @@ function pet(
     isWorking: isThreadWorking,
     classify: classifyCatPetThread,
     openThreadKey: null,
-    usageLimits: [],
   });
 }
 
@@ -129,6 +140,20 @@ describe("the pet watches only the threads the sidebar shows", () => {
       shell("sub", { running: true, subagentOf: "root" }),
     ]);
     expect(snapshot).toMatchObject({ mood: "idle", working: 0 });
+  });
+
+  it("shows a usage limit only for a limited thread that isn't settled, opened or not", () => {
+    const opened = { ...shell("lim", { limited: true }), lastVisitedAt: later };
+    expect(pet([opened]).snapshot).toMatchObject({
+      mood: "limited",
+      limited: 1,
+      limit: { label: "Claude", resetsAt: later },
+    });
+    expect(pet([{ ...opened, settledOverride: "settled" }]).snapshot).toMatchObject({
+      mood: "idle",
+      limited: 0,
+      limit: null,
+    });
   });
 
   it("sees a thread again once it is unsettled", () => {

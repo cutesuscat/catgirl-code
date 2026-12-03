@@ -4,7 +4,6 @@ import {
   type CatPetEnvironment,
   type CatPetMemory,
   type CatPetThreadState,
-  type CatPetUsageLimit,
   EMPTY_CAT_PET_MEMORY,
   sameCatPetSnapshot,
   summarizeCatPet,
@@ -72,7 +71,6 @@ const summarize = (
     memory?: CatPetMemory;
     environments?: readonly CatPetEnvironment[];
     openThreadKey?: string | null;
-    usageLimits?: readonly CatPetUsageLimit[];
     now?: number;
   } = {},
 ) =>
@@ -84,7 +82,6 @@ const summarize = (
     isWorking: (t) => t.working,
     classify: (t) => t.state,
     openThreadKey: options.openThreadKey ?? null,
-    usageLimits: options.usageLimits ?? [],
   });
 
 describe("summarizeCatPet", () => {
@@ -102,16 +99,29 @@ describe("summarizeCatPet", () => {
     expect(summarize([]).snapshot.mood).toBe("idle");
   });
 
-  it("is limited when a provider window is full, with the earliest reset", () => {
-    const { snapshot } = summarize([thread("work", { working: true })], {
-      usageLimits: [
-        { label: "Codex", resetsAt: "2026-11-28T20:00:00.000Z" },
-        { label: "Claude", resetsAt: "2026-11-28T18:40:00.000Z" },
-      ],
-    });
+  it("is limited only by a limited thread, opened or not, with its earliest reset", () => {
+    const { snapshot } = summarize([
+      thread("work", { working: true }),
+      thread("codex", {
+        status: "limited",
+        limit: { label: "Codex", resetsAt: "2026-11-28T20:00:00.000Z" },
+      }),
+      thread("claude", {
+        status: "limited",
+        failureUnseen: true,
+        limit: { label: "Claude", resetsAt: "2026-11-28T18:40:00.000Z" },
+      }),
+    ]);
     expect(snapshot.mood).toBe("limited");
+    expect(snapshot.limited).toBe(2);
     expect(snapshot.limit).toEqual({ label: "Claude", resetsAt: "2026-11-28T18:40:00.000Z" });
     expect(snapshot.working).toBe(1);
+  });
+
+  it("has no limit when no thread is limited", () => {
+    const { snapshot } = summarize([thread("work", { working: true })]);
+    expect(snapshot.mood).toBe("working");
+    expect(snapshot.limit).toBeNull();
   });
 
   it("ignores failures she has seen, and archived or sub-agent rows", () => {

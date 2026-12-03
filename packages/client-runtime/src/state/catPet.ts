@@ -7,8 +7,10 @@ type FleetThread = Parameters<typeof summarizeCatFleet>[0]["threads"][number];
 /** One thread as the pet sees it; the caller classifies with the app's own status rules. */
 export interface CatPetThreadState {
   readonly status: "approval" | "input" | "request" | "limited" | "failed" | "other";
-  /** A failed (or limited) run she has not opened since it failed. */
+  /** A failed run she has not opened since it failed. */
   readonly failureUnseen: boolean;
+  /** Which provider stopped a limited thread, and when its limit resets, if known. */
+  readonly limit?: CatPetUsageLimit | null;
   /** The latest run finished after she last opened the thread. */
   readonly completionUnseen: boolean;
   readonly runId: string | null;
@@ -93,7 +95,6 @@ export function summarizeCatPet<T extends FleetThread>(input: {
   readonly isWorking: (thread: T) => boolean;
   readonly classify: (thread: T) => CatPetThreadState;
   readonly openThreadKey: string | null;
-  readonly usageLimits: readonly CatPetUsageLimit[];
 }): { readonly snapshot: CatPetSnapshot; readonly memory: CatPetMemory } {
   const live = new Set(input.environments.filter((e) => e.live).map((e) => e.environmentId));
   const labelOf = new Map(input.environments.map((e) => [e.environmentId, e.label] as const));
@@ -116,6 +117,7 @@ export function summarizeCatPet<T extends FleetThread>(input: {
   const listed: Array<CatPetThread & { readonly order: number }> = [];
   let needsYou = 0;
   let limited = 0;
+  const limits: CatPetUsageLimit[] = [];
   let failed = 0;
   let unreadDone = 0;
   liveThreads.forEach((thread, order) => {
@@ -155,8 +157,10 @@ export function summarizeCatPet<T extends FleetThread>(input: {
     if (state.status === "approval" || state.status === "input" || state.status === "request") {
       needsYou += 1;
       entry(state.status);
-    } else if (state.status === "limited" && state.failureUnseen) {
+    } else if (state.status === "limited") {
+      // Stays until the thread runs again or she settles it, even once she has opened it.
       limited += 1;
+      if (state.limit) limits.push(state.limit);
       entry("limited");
     } else if (state.status === "failed" && state.failureUnseen) {
       failed += 1;
@@ -170,11 +174,11 @@ export function summarizeCatPet<T extends FleetThread>(input: {
   });
 
   const connected = input.environments.filter((e) => e.connected).length;
-  const limit = earliestLimit(input.usageLimits);
+  const limit = limited > 0 ? earliestLimit(limits) : null;
   const mood: CatPetSnapshot["mood"] =
     needsYou > 0
       ? "needs-you"
-      : limited > 0 || limit !== null
+      : limited > 0
         ? "limited"
         : failed > 0
           ? "error"
