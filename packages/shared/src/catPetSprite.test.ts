@@ -12,6 +12,7 @@ import {
   checkCatPetSheet,
   isCatPetBusy,
   isSafeCatPetPath,
+  nextCatPetWaitingThread,
   parseCatPetManifest,
   resolveCatPetState,
   type CatPetAnimation,
@@ -299,5 +300,34 @@ describe("the pill's status", () => {
     expect(catPetTaskLook("request")).toBe("needs-you");
     expect(catPetTaskLook("limited")).toBe("limited");
     expect(catPetTaskLook("done")).toBe("done");
+  });
+});
+
+describe("nextCatPetWaitingThread", () => {
+  const thread = (threadId: string, kind: "approval" | "limited" | "failed" | "working" | "done") =>
+    ({ environmentId: "e", threadId, kind }) as const;
+  const threads = [
+    thread("ask", "approval"),
+    thread("out", "limited"),
+    thread("busy", "working"),
+    thread("broke", "failed"),
+    thread("fin", "done"),
+  ];
+
+  it("opens the first waiting thread when none of them is open", () => {
+    expect(nextCatPetWaitingThread(threads, null)?.threadId).toBe("ask");
+    expect(nextCatPetWaitingThread(threads, "e:busy")?.threadId).toBe("ask");
+  });
+
+  it("goes on to the next waiting one, skipping work and finishes, and wraps round", () => {
+    expect(nextCatPetWaitingThread(threads, "e:ask")?.threadId).toBe("out");
+    expect(nextCatPetWaitingThread(threads, "e:out")?.threadId).toBe("broke");
+    expect(nextCatPetWaitingThread(threads, "e:broke")?.threadId).toBe("ask");
+  });
+
+  it("finds nothing when nothing is waiting", () => {
+    expect(nextCatPetWaitingThread([thread("busy", "working"), thread("fin", "done")], null)).toBe(
+      null,
+    );
   });
 });

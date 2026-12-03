@@ -5,6 +5,7 @@ import {
   summarizeCatPet,
 } from "@t3tools/client-runtime/state/cat-pet";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { nextCatPetWaitingThread } from "@t3tools/shared/catPetSprite";
 import {
   CatPetSettings,
   type CatgirlPetBridge,
@@ -28,7 +29,7 @@ import { environmentServerConfigsAtom } from "../state/server";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "../threadRoutes";
-import { publishCatPetSnapshot } from "./catPetStore";
+import { getCatPetSnapshot, publishCatPetSnapshot } from "./catPetStore";
 import { catPetListedThreads, classifyCatPetThread } from "./catPetThreads";
 
 declare global {
@@ -50,13 +51,31 @@ function readOpenThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : `${ref.environmentId}:${ref.threadId}`;
 }
 
+function openThread(router: AnyRouter, environmentId: string, threadId: string): void {
+  void router.navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
+}
+
+/**
+ * Opens the next thread waiting on her (asking, limited or failed) after the open one, so each
+ * click goes on to the next. False when nothing is waiting.
+ */
+export function openNextWaitingThread(router: AnyRouter): boolean {
+  const next = nextCatPetWaitingThread(
+    getCatPetSnapshot()?.threads ?? [],
+    readOpenThreadKey(router),
+  );
+  if (next === null) return false;
+  openThread(router, next.environmentId, next.threadId);
+  return true;
+}
+
 function runCommand(router: AnyRouter, command: CatPetCommand): void {
   switch (command.type) {
     case "open-thread":
-      void router.navigate({
-        to: "/$environmentId/$threadId",
-        params: { environmentId: command.environmentId, threadId: command.threadId },
-      });
+      openThread(router, command.environmentId, command.threadId);
+      return;
+    case "open-waiting":
+      openNextWaitingThread(router);
       return;
     case "new-thread":
       openCommandPalette({ open: "new-thread-in" });

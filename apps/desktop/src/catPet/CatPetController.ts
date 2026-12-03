@@ -14,6 +14,7 @@ import {
   catPetDisplayWidth,
   catPetLoopDuration,
   isCatPetBusy,
+  nextCatPetWaitingThread,
   resolveCatPetState,
   type CatPetState,
 } from "@t3tools/shared/catPetSprite";
@@ -140,6 +141,8 @@ export class CatPetController {
     readonly cursor: Electron.Point;
     readonly box: CatPetRect;
     readonly started: number;
+    /** Whether the app was in front when she was pressed (on Linux, pressing her takes focus). */
+    readonly appInFront: boolean;
     moved: boolean;
     timer: ReturnType<typeof setInterval>;
   } | null = null;
@@ -833,17 +836,22 @@ export class CatPetController {
 
   /**
    * A click (a press that didn't drag) brings Catgirl Code forward, opening a window if none is
-   * open. "Shows tasks" opens her list instead, while there is one.
+   * open. Once it is in front, each click opens the next thread waiting on her instead (asking,
+   * limited or failed), while any is. "Shows tasks" opens her list instead, while there is one.
    */
-  private click(): void {
-    if (
-      this.settings.clickAction === "tasks" &&
-      (this.snapshotForPage()?.threads.length ?? 0) > 0
-    ) {
+  private click(appInFront: boolean): void {
+    const threads = this.snapshotForPage()?.threads ?? [];
+    if (this.settings.clickAction === "tasks" && threads.length > 0) {
       this.setPanel(this.panel === "list" ? "none" : "list");
       return;
     }
     this.closePanel();
+    if (appInFront && nextCatPetWaitingThread(threads, null) !== null) {
+      this.clearToast();
+      // The app picks which one, since it knows which thread is open.
+      void this.deps.activateApp().then(() => this.sendToApp({ type: "open-waiting" }));
+      return;
+    }
     void this.deps.activateApp();
   }
 
@@ -940,7 +948,7 @@ export class CatPetController {
         label: "Clicking her",
         submenu: [
           {
-            label: "Opens Catgirl Code",
+            label: "Opens Catgirl Code, then threads that need you",
             type: "radio",
             checked: this.settings.clickAction === "app",
             click: () => this.updateSettings({ clickAction: "app" }),
@@ -982,7 +990,8 @@ export class CatPetController {
     const cursor = Electron.screen.getCursorScreenPoint();
     const started = Date.now();
     const timer = setInterval(() => this.dragStep(), DRAG_POLL_MS);
-    this.drag = { cursor, box, started, moved: false, timer };
+    // Focus is debounced, so this still holds the app's focus from before the press.
+    this.drag = { cursor, box, started, appInFront: this.appFocused, moved: false, timer };
     this.applyClickThrough(true);
   }
 
@@ -1011,7 +1020,7 @@ export class CatPetController {
     this.stopDrag();
     if (drag === null) return;
     if (!drag.moved) {
-      this.click();
+      this.click(drag.appInFront);
       return;
     }
     this.held = false;

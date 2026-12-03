@@ -8,7 +8,7 @@ import {
   isCatPetBusy,
   resolveCatPetState,
 } from "@t3tools/shared/catPetSprite";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { openCommandPalette } from "../commandPaletteBus";
@@ -17,6 +17,7 @@ import { useClientSettings } from "../hooks/useSettings";
 import { CatPetPill } from "./CatPetPill";
 import { CatPetSprite } from "./CatPetSprite";
 import { getCatPetSnapshot, subscribeCatPetSnapshot } from "./catPetStore";
+import { openNextWaitingThread } from "./startCatPet";
 import { useCatPetChoices } from "./useCatPets";
 
 const POSITION_KEY = "catgirl:in-app-pet-position";
@@ -50,13 +51,14 @@ function useReducedMotion(): boolean {
 /**
  * The pet inside the app window, where a floating one can't work: the browser build, Wayland,
  * or when she picks it. Same art, moods and pill as on the desktop; drag it within the window.
- * She is already in the app, so a click opens her task list.
+ * She is already in the app, so a click opens the next thread waiting on her, or else her task list.
  */
 export function InAppCatPet() {
   const settings = useClientSettings((s) => s.catPet);
   const snapshot = useSyncExternalStore(subscribeCatPetSnapshot, getCatPetSnapshot);
   const systemReduced = useReducedMotion();
   const navigate = useNavigate();
+  const router = useRouter();
   const [status, setStatus] = useState<CatPetStatus | null>(null);
   const [hover, setHover] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -209,6 +211,10 @@ export function InAppCatPet() {
             try {
               localStorage.setItem(POSITION_KEY, JSON.stringify(position));
             } catch {}
+            return;
+          }
+          if (settings.clickAction !== "tasks" && openNextWaitingThread(router)) {
+            setListOpen(false);
             return;
           }
           if (threads.length > 0) setListOpen((value) => !value);

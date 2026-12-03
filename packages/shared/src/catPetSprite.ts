@@ -373,6 +373,28 @@ export function catPetTaskLook(kind: CatPetThreadKind): CatPetTaskLook {
   return kind === "approval" || kind === "input" || kind === "request" ? "needs-you" : kind;
 }
 
+interface CatPetThreadRef {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly kind: CatPetThreadKind;
+}
+
+/**
+ * The thread a click on her opens once the app is in front: the next one waiting on her (asking,
+ * limited or failed) after the open one, in list order and wrapping round. Null when none is.
+ */
+export function nextCatPetWaitingThread<T extends CatPetThreadRef>(
+  threads: readonly T[],
+  openThreadKey: string | null,
+): T | null {
+  const waiting = threads.filter((thread) => thread.kind !== "working" && thread.kind !== "done");
+  if (waiting.length === 0) return null;
+  const open = waiting.findIndex(
+    (thread) => `${thread.environmentId}:${thread.threadId}` === openThreadKey,
+  );
+  return waiting[(open + 1) % waiting.length] ?? null;
+}
+
 /** The task list shows this many rows at most. */
 export const CAT_PET_LIST_MAX = 5;
 

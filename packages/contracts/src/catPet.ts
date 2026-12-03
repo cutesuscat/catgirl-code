@@ -149,6 +149,8 @@ export type CatPetSnapshot = typeof CatPetSnapshot.Type;
 /** What the desktop app asks the app window to do for the pet. */
 export type CatPetCommand =
   | { readonly type: "open-thread"; readonly environmentId: string; readonly threadId: string }
+  /** Opens the next thread waiting on her after the one that is open, if any is waiting. */
+  | { readonly type: "open-waiting" }
   | { readonly type: "new-thread" }
   | { readonly type: "open-settings" }
   | { readonly type: "update-settings"; readonly patch: Partial<CatPetSettings> };
