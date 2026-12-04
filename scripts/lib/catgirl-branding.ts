@@ -179,6 +179,12 @@ export const REPLACED_TEXT: ReadonlyArray<readonly [file: string, from: string, 
   // `npx t3` would fetch and run T3 Code's server from npm.
   ["apps/web/src/hooks/useStartTriage.ts", '"npx t3 triage"', `"${CATGIRL_COMMAND} triage"`],
   ["apps/web/src/lib/bootError.ts", '"npx t3 triage"', `"${CATGIRL_COMMAND} triage"`],
+  // In a WSL distro it would run that server on this app's home there.
+  [
+    "apps/desktop/src/wsl/DesktopWslBackend.ts",
+    "Use `npx t3@latest` if `t3` is missing or outdated",
+    `Run \`${CATGIRL_INSTALL_COMMAND}\` in the distro if \`${CATGIRL_COMMAND}\` is missing or outdated`,
+  ],
   // The root command is a subject a report may name, like its subcommands, which the rule renames.
   [
     "apps/server/src/feedback/FeedbackReport.ts",

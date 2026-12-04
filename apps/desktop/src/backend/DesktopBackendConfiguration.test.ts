@@ -1,6 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import type { ConnectServiceSettings } from "@t3tools/contracts";
+import { connectServiceEnvironment } from "@t3tools/shared/connectService";
 import { currentDesktopBootstrapToken } from "@t3tools/shared/desktopBootstrapToken";
 import {
   DESKTOP_READINESS_CHALLENGE_PARAM,
@@ -26,6 +28,7 @@ import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopServerExposure from "./DesktopServerExposure.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopConnectService from "../settings/DesktopConnectService.ts";
 import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
 import * as DesktopWslServerTree from "../wsl/DesktopWslServerTree.ts";
 
@@ -816,6 +819,66 @@ describe("DesktopBackendConfiguration", () => {
           OTEL_SDK_DISABLED: "true",
           T3CODE_TELEMETRY_ENABLED: "false",
           OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=staging",
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect("resolveWsl carries a saved Connect service into the distro", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-desktop-backend-config-test-",
+      });
+      const saved: ConnectServiceSettings = {
+        relayUrl: "https://relay.example.test",
+        clerkPublishableKey: `pk_live_${btoa("clerk.example.test$")}`,
+        clerkJwtTemplate: "t3-relay",
+        clerkCliOAuthClientId: "cli-client",
+        source: "discovered",
+      };
+      const backendEnvironment = connectServiceEnvironment(saved);
+
+      yield* Effect.gen(function* () {
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const config = yield* configuration.resolveWsl({ port: 5050, distro: null });
+        const forwarded = (config.env.WSLENV ?? "").split(":");
+
+        assert.equal(Object.keys(backendEnvironment).length, 4);
+        for (const [name, value] of Object.entries(backendEnvironment)) {
+          // Windows passes a variable into the distro only when WSLENV names it.
+          assert.equal(config.env[name], value);
+          assert.include(forwarded, name);
+        }
+      }).pipe(
+        Effect.provide(
+          layerBackendConfiguration().pipe(
+            Layer.provideMerge(
+              Layer.succeed(DesktopConnectService.DesktopConnectService, {
+                saved,
+                clerkFrontendApiHostname: "clerk.example.test",
+                backendEnvironment,
+                save: () => Effect.void,
+                current: () => saved,
+                update: () => Effect.succeed(false),
+              }),
+            ),
+            Layer.provideMerge(layerServerExposure),
+            Layer.provideMerge(DesktopAppSettings.layerTest()),
+            Layer.provideMerge(DesktopWslServerTree.layerTest()),
+            Layer.provideMerge(
+              DesktopWslEnvironment.layerTest({
+                isAvailable: true,
+                windowsToWslPath: () => Option.some("/mnt/c/repo/apps/server/src/index.ts"),
+                getDistroIp: () => Option.some("172.27.0.99"),
+              }),
+            ),
+            Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
+          ),
+        ),
+        // The saved service replaces the one this app was started with.
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_RELAY_URL: "https://built-in.example.test",
         }),
       );
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
