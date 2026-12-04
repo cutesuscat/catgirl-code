@@ -530,8 +530,11 @@ jobs:
   # Windows warns before the first install. Optional, like the Linux app. Packaged on Linux as
   # T3 Code does it (the resource monitor cross-built with cargo-xwin); the packaged app's natives
   # are then checked on Windows by windows-check.
+  # WSL mode runs this release's Linux server inside the distro, so the installer carries the
+  # linux-x64 archive the server job built, and is not built without it.
   windows:
     name: Windows app
+    needs: server
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 75
@@ -586,6 +589,12 @@ jobs:
       - name: Build the resource monitor
         run: cargo xwin build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
 
+      - name: Download the Linux server archive for WSL
+        uses: actions/download-artifact@v4
+        with:
+          name: cli-linux-x64
+          path: wsl-runtime
+
       - name: Build the installer
         shell: bash
         env:
@@ -596,7 +605,8 @@ jobs:
           T3CODE_DESKTOP_UPDATE_REPOSITORY="$(node scripts/catgirl-release.ts repository)"
           export T3CODE_DESKTOP_UPDATE_REPOSITORY
           node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 \
-            --build-version "$VERSION" --keep-stage --verbose
+            --build-version "$VERSION" --keep-stage --verbose \
+            --wsl-runtime "$GITHUB_WORKSPACE/wsl-runtime/catcode-$VERSION-linux-x64.tar.gz"
           ls -la release
 
       - name: Check it is Catgirl Code
