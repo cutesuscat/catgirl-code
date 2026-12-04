@@ -1,7 +1,8 @@
 name: Catgirl Code release
 
 # Builds what the apps install on a machine, from this repository at a tag:
-# the server archives, SHA256SUMS, the installer script and the Mac app.
+# the server archives, SHA256SUMS, the installer script, the Mac app, and the
+# Linux (AppImage, x64 and arm64) and Windows (x64) apps.
 # Catgirl Code is an unofficial fork of T3 Code. Nothing here is signed by
 # Apple. The Mac app carries the fork's own signature (secrets
 # CATGIRL_MAC_SIGNING_P12 and CATGIRL_MAC_SIGNING_P12_PASSWORD), which is what
@@ -28,6 +29,11 @@ on:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Make the draft release (off for a test build that only uploads the files to the run)
+        type: boolean
+        default: true
 
 concurrency:
   group: catgirl-release-${{ github.ref }}
@@ -375,9 +381,262 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # The Linux app, as an AppImage that updates itself from this repository's releases. Nothing
+  # signs it. Built on its own hardware, since node-pty compiles from source there. Optional: a
+  # failure here does not hold back the Mac app and the servers.
+  linux:
+    name: Linux app ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            rust_target: x86_64-unknown-linux-gnu
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+    steps:
+      - name: Checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+
+      - name: Install the build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-dev pkg-config libgtk-3-0t64 libnss3 libasound2t64 libgbm1 imagemagick xvfb
+          rustup target add "${{ matrix.rust_target }}"
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g "$(node -p "require('./package.json').packageManager")"
+          pnpm install --frozen-lockfile
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - id: version
+        name: Resolve the version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node scripts/catgirl-release.ts version)"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            node scripts/catgirl-release.ts check-tag "$GITHUB_REF_NAME"
+          fi
+          node scripts/update-release-package-versions.ts "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the AppImage
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          T3CODE_DESKTOP_UPDATE_REPOSITORY="$(node scripts/catgirl-release.ts repository)"
+          export T3CODE_DESKTOP_UPDATE_REPOSITORY
+          node scripts/build-desktop-artifact.ts --platform linux --target AppImage --arch "${{ matrix.arch }}" \
+            --build-version "$VERSION" --verbose
+          ls -la release
+
+      - name: Check it is Catgirl Code
+        shell: bash
+        run: |
+          set -euo pipefail
+          count() { { grep -rl --exclude='*.map' "$@" || true; } | wc -l | tr -d ' '; }
+          [[ "$(count "T3 Connect" apps/server/dist)" == "0" ]]
+          [[ "$(count "Catgirl Code" apps/server/dist/client/assets)" != "0" ]]
+          grep -rq "TELEMETRY_ON_BY_DEFAULT = false" apps/server/dist
+          grep -rqF "$(node scripts/catgirl-release.ts repository)/releases" apps/desktop/dist-electron
+          if grep -rqF "pingdotgg/t3code/releases" apps/desktop/dist-electron apps/server/dist --include='*.cjs' --include='*.mjs' --exclude-dir=client; then
+            echo "::error::the build still names T3 Code's releases"
+            exit 1
+          fi
+          feed=$(ls release/latest-linux*.yml)
+          cat "$feed"
+          grep -qx "version: ${{ steps.version.outputs.version }}" "$feed"
+
+      # Opens the app from the AppImage against a seeded database and opens a thread.
+      - name: Launch check
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage=$(ls "$GITHUB_WORKSPACE"/release/*.AppImage)
+          chmod +x "$appimage"
+          (cd "$RUNNER_TEMP" && "$appimage" --appimage-extract > /dev/null)
+          xvfb-run -a node scripts/smoke-desktop-app.ts --artifacts-dir "$RUNNER_TEMP/launch-check" \
+            --executable "$RUNNER_TEMP/squashfs-root/t3code"
+
+      - name: Upload the launch check output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch-check-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/launch-check
+          if-no-files-found: ignore
+
+      # The AppImage keeps a name without a version: the updater replaces it in place.
+      - name: Name the files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          feed=$(ls latest-linux*.yml)
+          for from in T3-Code-*.AppImage; do
+            to="Catgirl-Code-${from#T3-Code-}"
+            mv "$from" "$to"
+            sed -i "s/$from/$to/g" "$feed"
+          done
+          cat "$feed"
+          if grep -q "T3-Code" "$feed"; then
+            echo "::error::$feed still names a file the release will not have"
+            exit 1
+          fi
+          for file in $(sed -n 's/^ *- url: //p; s/^path: //p' "$feed"); do
+            test -f "$file"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-${{ matrix.arch }}
+          path: |
+            release/Catgirl-Code-*.AppImage
+            release/latest-linux*.yml
+          if-no-files-found: error
+          compression-level: 0
+
+  # The x64 Windows installer, which updates itself from this repository's releases. Not signed:
+  # Windows warns before the first install. Optional, like the Linux app.
+  windows:
+    name: Windows app
+    runs-on: windows-2025
+    continue-on-error: true
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        run: |
+          set -euo pipefail
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-pc-windows-msvc
+          npm install -g "$(node -p "require('./package.json').packageManager")"
+          pnpm install --frozen-lockfile
+          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - id: version
+        name: Resolve the version
+        run: |
+          set -euo pipefail
+          version="$(node scripts/catgirl-release.ts version)"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            node scripts/catgirl-release.ts check-tag "$GITHUB_REF_NAME"
+          fi
+          node scripts/update-release-package-versions.ts "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the installer
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          T3CODE_DESKTOP_UPDATE_REPOSITORY="$(node scripts/catgirl-release.ts repository)"
+          export T3CODE_DESKTOP_UPDATE_REPOSITORY
+          node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 \
+            --build-version "$VERSION" --keep-stage --verbose
+          ls -la release
+
+      - name: Check it is Catgirl Code
+        run: |
+          set -euo pipefail
+          count() { { grep -rl --exclude='*.map' "$@" || true; } | wc -l | tr -d ' '; }
+          [[ "$(count "T3 Connect" apps/server/dist)" == "0" ]]
+          [[ "$(count "Catgirl Code" apps/server/dist/client/assets)" != "0" ]]
+          grep -rq "TELEMETRY_ON_BY_DEFAULT = false" apps/server/dist
+          grep -rqF "$(node scripts/catgirl-release.ts repository)/releases" apps/desktop/dist-electron
+          if grep -rqF "pingdotgg/t3code/releases" apps/desktop/dist-electron apps/server/dist --include='*.cjs' --include='*.mjs' --exclude-dir=client; then
+            echo "::error::the build still names T3 Code's releases"
+            exit 1
+          fi
+          cat release/latest.yml
+          grep -qx "version: ${{ steps.version.outputs.version }}" release/latest.yml
+
+      # The packaged app's native modules, server and resource monitor, checked where they run.
+      - name: Check the packaged app
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # --keep-stage left the build directory where the build script made it, in Node's temp directory.
+          tmp="$(cygpath -u "$(node -p "require('node:os').tmpdir()")")"
+          unpacked=$(ls -d "$tmp"/t3code-desktop-win-stage-*/app/dist/win-unpacked | head -n 1)
+          echo "unpacked app: $unpacked"
+          node scripts/verify-windows-desktop-artifact.ts --app-dir "$(cygpath -w "$unpacked")" \
+            --arch x64 --build-version "$VERSION" --verbose
+
+      # The installer keeps the plain version in its name: the updater finds the last
+      # release's blockmap by it, as on the Mac.
+      - name: Name the files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd release
+          from="T3-Code-$VERSION-x64.exe" to="Catgirl-Code-$VERSION-x64.exe"
+          mv "$from" "$to"
+          mv "$from.blockmap" "$to.blockmap"
+          sed -i "s/$from/$to/g" latest.yml
+          cat latest.yml
+          if grep -q "T3-Code" latest.yml; then
+            echo "::error::latest.yml still names a file the release will not have"
+            exit 1
+          fi
+          for file in $(sed -n 's/^ *- url: //p; s/^path: //p' latest.yml); do
+            test -f "$file"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-win-x64
+          path: |
+            release/Catgirl-Code-*.exe
+            release/Catgirl-Code-*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          compression-level: 0
+
   release:
     name: Publish the release
-    needs: [server, mac]
+    needs: [server, mac, linux, windows]
+    if: ${{ !cancelled() && needs.server.result == 'success' && needs.mac.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -413,6 +672,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: mac-arm64
+          path: release-assets
+
+      # The Linux and Windows apps are optional: the release goes out with whichever built.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
           path: release-assets
 
       # The apps and the installer verify an archive against this file, in sha256sum's own format,
@@ -453,6 +719,8 @@ jobs:
 
           - **Server** (\`catcode-$version-<platform>.tar.gz\`): the apps download and start it on a machine they reach over SSH. To install it by hand: \`curl -fsSL $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$version/install.sh | T3CODE_VERSION=$version sh\`
           - **Mac** (\`.dmg\`, Apple Silicon): not signed by Apple. After copying it to Applications the first time, run \`xattr -cr "/Applications/Catgirl Code.app"\` once. From 0.1.12c on, the app updates itself from these releases: it asks before it downloads and before it restarts. (The \`.zip\` and \`latest-mac.yml\` are what it downloads.)
+          - **Windows** (\`Catgirl-Code-$version-x64.exe\`): not signed, so Windows SmartScreen warns the first time; choose More info, then Run anyway. It updates itself from these releases. (\`latest.yml\` and the \`.blockmap\` are what it downloads.)
+          - **Linux** (\`Catgirl-Code-x86_64.AppImage\`, \`Catgirl-Code-arm64.AppImage\`): make it executable and run it. It updates itself from these releases. (\`latest-linux*.yml\` are what it downloads.)
           - **Android** (\`.apk\`): signed with the maintainer's key, attached when the Android app changed. Otherwise the newest one is on an earlier release.
 
           Nothing here is signed by Apple or notarized. The Mac app is signed with Catgirl Code's own certificate (SHA-1 \`$CATGIRL_MAC_SIGNING_IDENTITY\`), and an installed copy accepts only updates signed with it.
@@ -488,8 +756,11 @@ jobs:
           if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" == "true" ]]; then
             gh release delete "$tag" --yes
           fi
+          shopt -s nullglob
+          desktop=(release-assets/*.AppImage release-assets/latest-linux*.yml release-assets/*.exe \
+            release-assets/*.exe.blockmap release-assets/latest.yml)
           gh release create "$tag" --draft --target "$GITHUB_SHA" \
             --title "Catgirl Code $letters" --notes-file release-notes.md \
             release-assets/*.tar.gz release-assets/SHA256SUMS release-assets/install.sh release-assets/*.dmg \
-            release-assets/*.zip release-assets/*.zip.blockmap release-assets/latest-mac.yml
+            release-assets/*.zip release-assets/*.zip.blockmap release-assets/latest-mac.yml "${desktop[@]}"
           echo "::notice::Draft release $tag created. Sign and publish it with scripts/catgirl-sign-release.sh $tag <key file> --publish, or delete the draft."

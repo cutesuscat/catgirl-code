@@ -66,6 +66,8 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
 const DESKTOP_APP_ID = "com.t3tools.t3code";
+/** Catgirl Code's Windows installer id, fixed for good: a new one would install beside the old copy. */
+const CATGIRL_WINDOWS_INSTALLER_GUID = "2ad597eb-a3e6-4108-9e43-bec597c4bdcf";
 const APPLE_TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/u;
 
 const BuildPlatform = Schema.Literals(["mac", "linux", "win"]);
@@ -3031,6 +3033,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "win") {
     buildConfig.npmRebuild = false;
     buildConfig.nsis = {
+      // Catgirl Code: its own installer id. The default comes from the app id, which this fork keeps
+      // as T3 Code's, so installing it would otherwise take over an installed T3 Code.
+      guid: CATGIRL_WINDOWS_INSTALLER_GUID,
       differentialPackage: true,
       include: "apps/desktop/resources/installer.nsh",
     };
