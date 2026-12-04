@@ -537,6 +537,8 @@ jobs:
     timeout-minutes: 75
     outputs:
       version: ${{ steps.version.outputs.version }}
+      # Set only once every step passed: with continue-on-error, the job's result is always success.
+      built: ${{ steps.built.outputs.built }}
     steps:
       - name: Checkout
         shell: bash
@@ -560,6 +562,9 @@ jobs:
           pnpm install --frozen-lockfile
           echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
           rustup target add x86_64-pc-windows-msvc
+          # The server build also makes the Linux browser import helper, which needs libsecret.
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-dev pkg-config
 
       - name: Install cargo-xwin
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
@@ -654,6 +659,9 @@ jobs:
             test -f "$file"
           done
 
+      - id: built
+        run: echo "built=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows-unchecked
@@ -669,7 +677,7 @@ jobs:
   windows-check:
     name: Windows app check
     needs: windows
-    if: ${{ needs.windows.result == 'success' }}
+    if: ${{ needs.windows.outputs.built == 'true' }}
     runs-on: windows-2025
     continue-on-error: true
     timeout-minutes: 20
