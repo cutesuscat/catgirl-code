@@ -531,13 +531,17 @@ jobs:
   # T3 Code does it (the resource monitor cross-built with cargo-xwin); the packaged app's natives
   # are then checked on Windows by windows-check.
   # WSL mode runs this release's Linux server inside the distro, so the installer carries the
-  # linux-x64 archive the server job built, and is not built without it.
+  # linux-x64 archive the server job builds, and is not built without it.
   windows:
     name: Windows app
-    needs: server
     runs-on: ubuntu-24.04
     continue-on-error: true
-    timeout-minutes: 75
+    # Its own build, plus the wait for the Linux server archive.
+    timeout-minutes: 100
+    permissions:
+      # Reads this run's artifact and job lists while it waits for that archive.
+      actions: read
+      contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       # Set only once every step passed: with continue-on-error, the job's result is always success.
@@ -588,6 +592,65 @@ jobs:
 
       - name: Build the resource monitor
         run: cargo xwin build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
+
+      # This job starts alongside the server jobs instead of after them: `needs: server` would also
+      # wait for the Mac server, whose runner can take hours to arrive. So the wait is here, after
+      # this job's own setup, and it stops early if the Linux job ended without the archive.
+      - name: Wait for the Linux server archive
+        shell: bash
+        timeout-minutes: 45
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: cli-linux-x64
+          SERVER_JOB: Server linux-x64
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # Artifacts of an earlier attempt count: a re-run of this job alone finds the archive there.
+          have_archive() {
+            local count
+            count="$(gh api "$run/artifacts?name=$ARTIFACT" --jq .total_count)" || return 2
+            [[ "$count" -gt 0 ]]
+          }
+          server_state() {
+            gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+              jq -r --arg name "$SERVER_JOB" \
+                '[.jobs[] | select(.name == $name)][0] | if . == null then "missing" else (.conclusion // "running") end'
+          }
+          missing=0
+          while true; do
+            if have_archive; then
+              echo "$ARTIFACT is ready."
+              exit 0
+            fi
+            if state="$(server_state)"; then
+              case "$state" in
+                running) ;;
+                missing)
+                  # Both jobs start together, so a server job still absent after five minutes was
+                  # renamed or skipped, not slow.
+                  missing=$((missing + 1))
+                  if ((missing >= 30)); then
+                    echo "::error::No job named '$SERVER_JOB' in this run, so $ARTIFACT will not arrive."
+                    exit 1
+                  fi
+                  ;;
+                *)
+                  # The upload may have landed between the two requests above.
+                  if have_archive; then
+                    echo "$ARTIFACT is ready."
+                    exit 0
+                  fi
+                  echo "::error::$SERVER_JOB ended ($state) without uploading $ARTIFACT."
+                  exit 1
+                  ;;
+              esac
+            else
+              echo "::warning::Could not read this run's jobs; trying again."
+            fi
+            echo "Waiting for $ARTIFACT..."
+            sleep 10
+          done
 
       - name: Download the Linux server archive for WSL
         uses: actions/download-artifact@v4
