@@ -120,12 +120,12 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
       [
         "set -eu",
         "work=$(mktemp -d)",
-        'stage="$work/stage/t3-0.0.0-linux-x64"',
+        'stage="$work/stage/catcode-0.0.0-linux-x64"',
         'mkdir -p "$stage/node_modules/node-pty/build/Release" "$work/home"',
         `printf '%s' ${sh(serverEntry)} > "$stage/catcode"`,
         'chmod +x "$stage/catcode"',
         `printf '%s' 'pty-native-payload' > "$stage/node_modules/node-pty/build/Release/pty.node"`,
-        `tar -czf "$work/wsl-runtime.tar.gz" -C "$work/stage" t3-0.0.0-linux-x64`,
+        `tar -czf "$work/wsl-runtime.tar.gz" -C "$work/stage" catcode-0.0.0-linux-x64`,
         `printf 'work:%s\\n' "$work"`,
         `printf 'archiveSha:%s\\n' "$(sha256sum "$work/wsl-runtime.tar.gz" | cut -d ' ' -f 1)"`,
       ].join("\n"),
@@ -149,9 +149,9 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
       archivePath,
       archiveSha,
       runtimeId,
-      runtimeParent: `${work}/home/.t3/wsl-runtime`,
-      runtimeRoot: `${work}/home/.t3/wsl-runtime/${runtimeId}`,
-      serverEntry: `${work}/home/.t3/wsl-runtime/${runtimeId}/catcode`,
+      runtimeParent: `${work}/home/.catcode/wsl-runtime`,
+      runtimeRoot: `${work}/home/.catcode/wsl-runtime/${runtimeId}`,
+      serverEntry: `${work}/home/.catcode/wsl-runtime/${runtimeId}/catcode`,
       installScript,
       install: (archive?: string, sha?: string, t3Home?: string | null) =>
         runShell(installScript(archive, sha, t3Home)),
@@ -206,7 +206,7 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     const install = fixture.install(undefined, undefined, t3Home);
     expect(install.status, install.stderr).toBe(0);
     expect(parseWslRuntimeRoot(install.stdout)).toBe(`${t3Home}/wsl-runtime/${fixture.runtimeId}`);
-    expect(runShell(`test ! -e ${sh(`${fixture.work}/home/.t3`)}`).status).toBe(0);
+    expect(runShell(`test ! -e ${sh(`${fixture.work}/home/.catcode`)}`).status).toBe(0);
 
     const probe = runShell(
       [
@@ -216,6 +216,48 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     );
     expect(probe.status, probe.stderr).toBe(0);
     expect(parseT3Home(probe.stdout)).toBe(t3Home);
+  });
+
+  it("stages the runtime in ~/.catcode, where the server it starts keeps its state", () => {
+    const fixture = createFixture();
+    const install = fixture.install();
+    expect(install.status, install.stderr).toBe(0);
+    expect(parseWslRuntimeRoot(install.stdout)).toBe(
+      `${fixture.work}/home/.catcode/wsl-runtime/${fixture.runtimeId}`,
+    );
+    expect(runShell(`test ! -e ${sh(`${fixture.work}/home/.t3`)}`).status).toBe(0);
+    expect(runShell(`${sh(fixture.serverEntry)} --version`).status).toBe(0);
+  });
+
+  it("moves an older ~/.t3 to ~/.catcode before staging the runtime there", () => {
+    const fixture = createFixture();
+    const home = `${fixture.work}/home`;
+    const older = runShell(
+      [
+        "set -eu",
+        `mkdir -p ${sh(`${home}/.t3/userdata`)} ${sh(`${home}/.t3/wsl-runtime/sha256-older`)}`,
+        `printf state > ${sh(`${home}/.t3/userdata/state.sqlite`)}`,
+      ].join("\n"),
+    );
+    expect(older.status, older.stderr).toBe(0);
+
+    const install = fixture.install();
+
+    expect(install.status, install.stderr).toBe(0);
+    expect(parseWslRuntimeRoot(install.stdout)).toBe(fixture.runtimeRoot);
+    const moved = runShell(
+      [
+        "set -eu",
+        `printf 'link:%s\\n' "$(readlink ${sh(`${home}/.t3`)})"`,
+        `printf 'state:%s\\n' "$(cat ${sh(`${home}/.catcode/userdata/state.sqlite`)})"`,
+        `test -d ${sh(`${home}/.catcode/wsl-runtime/sha256-older`)}`,
+        // The link left behind keeps the old spelling working.
+        `test -x ${sh(`${home}/.t3/wsl-runtime/${fixture.runtimeId}/catcode`)}`,
+      ].join("\n"),
+    );
+    expect(moved.status, moved.stderr).toBe(0);
+    expect(readField(moved.stdout, "link")).toBe(".catcode");
+    expect(readField(moved.stdout, "state")).toBe("state");
   });
 
   it("keeps the inherited PATH when bash is unavailable", () => {
@@ -505,7 +547,7 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
         "set -eu",
         "work=$(mktemp -d)",
         'home="$work/home"',
-        'runtime_parent="$home/.t3/wsl-runtime"',
+        'runtime_parent="$home/.catcode/wsl-runtime"',
         'mkdir -p "$runtime_parent"',
         'make_ready() { mkdir -p "$runtime_parent/$1"; printf ready > "$runtime_parent/$1/.t3code-wsl-runtime-ready"; }',
         "make_ready sha256-current",
