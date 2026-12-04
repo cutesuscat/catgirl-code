@@ -495,6 +495,14 @@ jobs:
           set -euo pipefail
           cd release
           feed=$(ls latest-linux*.yml)
+          # The .deb is not shipped (its package would clash with T3 Code's), so the feed loses it.
+          python3 - "$feed" <<'PY'
+          import re, sys
+          path = sys.argv[1]
+          text = open(path).read()
+          text = re.sub(r"^  - url: [^\n]*\.deb\n(?:    [^\n]*\n)*", "", text, flags=re.M)
+          open(path, "w").write(text)
+          PY
           for from in T3-Code-*.AppImage; do
             to="Catgirl-Code-${from#T3-Code-}"
             mv "$from" "$to"
@@ -519,21 +527,21 @@ jobs:
           compression-level: 0
 
   # The x64 Windows installer, which updates itself from this repository's releases. Not signed:
-  # Windows warns before the first install. Optional, like the Linux app.
+  # Windows warns before the first install. Optional, like the Linux app. Packaged on Linux as
+  # T3 Code does it (the resource monitor cross-built with cargo-xwin); the packaged app's natives
+  # are then checked on Windows by windows-check.
   windows:
     name: Windows app
-    runs-on: windows-2025
+    runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 75
-    defaults:
-      run:
-        shell: bash
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
+        shell: bash
         run: |
           set -euo pipefail
-          git config --global core.autocrlf false
-          git config --global core.longpaths true
           git init .
           git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
           git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
@@ -545,15 +553,22 @@ jobs:
           node-version-file: package.json
 
       - name: Install dependencies
+        shell: bash
         run: |
           set -euo pipefail
-          rustup target add x86_64-pc-windows-msvc
           npm install -g "$(node -p "require('./package.json').packageManager")"
           pnpm install --frozen-lockfile
           echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Install cargo-xwin
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-xwin@0.23.1
 
       - id: version
         name: Resolve the version
+        shell: bash
         run: |
           set -euo pipefail
           version="$(node scripts/catgirl-release.ts version)"
@@ -563,9 +578,14 @@ jobs:
           node scripts/update-release-package-versions.ts "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Build the resource monitor
+        run: cargo xwin build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
+
       - name: Build the installer
+        shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
         run: |
           set -euo pipefail
           T3CODE_DESKTOP_UPDATE_REPOSITORY="$(node scripts/catgirl-release.ts repository)"
@@ -575,6 +595,7 @@ jobs:
           ls -la release
 
       - name: Check it is Catgirl Code
+        shell: bash
         run: |
           set -euo pipefail
           count() { { grep -rl --exclude='*.map' "$@" || true; } | wc -l | tr -d ' '; }
@@ -589,22 +610,32 @@ jobs:
           cat release/latest.yml
           grep -qx "version: ${{ steps.version.outputs.version }}" release/latest.yml
 
-      # The packaged app's native modules, server and resource monitor, checked where they run.
-      - name: Check the packaged app
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
+      # What windows-check runs on Windows: the unpacked app and the checker, bundled so it needs no install.
+      - name: Stage the Windows check
+        shell: bash
         run: |
           set -euo pipefail
-          # --keep-stage left the build directory where the build script made it, in Node's temp directory.
-          tmp="$(cygpath -u "$(node -p "require('node:os').tmpdir()")")"
-          unpacked=$(ls -d "$tmp"/t3code-desktop-win-stage-*/app/dist/win-unpacked | head -n 1)
-          echo "unpacked app: $unpacked"
-          node scripts/verify-windows-desktop-artifact.ts --app-dir "$(cygpath -w "$unpacked")" \
-            --arch x64 --build-version "$VERSION" --verbose
+          mkdir -p verify
+          unpacked=$(ls -d "${TMPDIR:-/tmp}"/t3code-desktop-win-stage-*/app/dist/win-unpacked | head -n 1)
+          tar -C "$(dirname "$unpacked")" -cf verify/unpacked.tar "$(basename "$unpacked")"
+          esbuild=scripts/node_modules/.bin/esbuild
+          banner="import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);"
+          "$esbuild" scripts/verify-windows-desktop-artifact.ts --bundle --platform=node --format=esm \
+            --target=node24 --define:import.meta.main=false --banner:js="$banner" \
+            --outfile=verify/verify-windows-desktop-artifact.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verify-win-x64
+          path: verify/*
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
 
       # The installer keeps the plain version in its name: the updater finds the last
       # release's blockmap by it, as on the Mac.
       - name: Name the files
+        shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -625,7 +656,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-win-x64
+          name: windows-unchecked
           path: |
             release/Catgirl-Code-*.exe
             release/Catgirl-Code-*.exe.blockmap
@@ -633,9 +664,48 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # Runs the packaged app's natives (node-pty, the server sidecar, the resource monitor) on
+  # Windows, then passes the installer on to the release.
+  windows-check:
+    name: Windows app check
+    needs: windows
+    if: ${{ needs.windows.result == 'success' }}
+    runs-on: windows-2025
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-win-x64
+          path: verify
+
+      - name: Check the packaged app
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -C verify -xf verify/unpacked.tar
+          node verify/verify-windows-desktop-artifact.mjs --app-dir "$(cygpath -w "$PWD/verify/win-unpacked")" \
+            --arch x64 --build-version "${{ needs.windows.outputs.version }}" --verbose
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-unchecked
+          path: release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-win-x64
+          path: release/*
+          if-no-files-found: error
+          compression-level: 0
+
   release:
     name: Publish the release
-    needs: [server, mac, linux, windows]
+    needs: [server, mac, linux, windows-check]
     if: ${{ !cancelled() && needs.server.result == 'success' && needs.mac.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
