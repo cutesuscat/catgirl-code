@@ -30,8 +30,8 @@ it("turns the pet on and slides its size and opacity, keeping the other fields",
   // The section renders without the app stylesheet, so the switch has no size for a pointer to hit.
   shown.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await vi.waitFor(() => expect(getClientSettings().catPet.enabled).toBe(true));
-  await expect.element(size).toHaveAttribute("aria-valuetext", "Medium");
-  await expect.element(opacity).toHaveValue("100");
+  await expect.element(size).toHaveAttribute("aria-valuetext", "Small");
+  await expect.element(opacity).toHaveValue("66");
 
   slide(size.element(), 4);
   await vi.waitFor(() => expect(getClientSettings().catPet.size).toBe("xl"));

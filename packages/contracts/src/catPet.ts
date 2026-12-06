@@ -48,11 +48,11 @@ const CatPetSettingsFields = Schema.Struct({
   petPicked: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   // The first build stored small, medium and large: they become s, m and l.
   size: Schema.Union([CatPetSize, LegacyCatPetSize]).pipe(
-    Schema.withDecodingDefault(Effect.succeed("m" as const)),
+    Schema.withDecodingDefault(Effect.succeed("s" as const)),
   ),
   /** Percent, 1 to 100, while nothing draws her attention; hovering or an alert shows her fully. */
   opacity: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })).pipe(
-    Schema.withDecodingDefault(Effect.succeed(100)),
+    Schema.withDecodingDefault(Effect.succeed(66)),
   ),
   showWhen: Schema.Literals(["always", "busy"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("always" as const)),
