@@ -151,33 +151,26 @@ export function ConnectServiceForm({
     problem === null
       ? null
       : problem === "check-failed"
-        ? gt("Could not check this address. Try again.")
+        ? gt`Could not check this address. Try again.`
         : problem === "unchanged"
-          ? gt("This device already uses this service.")
+          ? gt`This device already uses this service.`
           : connectServiceCheckProblem(problem, messages);
   const target = pending?.relayUrl ?? null;
 
   return (
     <SettingsSection {...searchableSetting("connect-service")}>
       <SettingsRow
-        title={gt("Connect address")}
+        title={gt`Connect address`}
         description={
           applied.relayUrl === null
-            ? gt(
-                "T3 Connect lets your devices find and reach your machines. Enter the address of a Connect service to turn it on.",
-              )
-            : gt(
-                "The service your devices use to find and reach your machines. Enter the address of your own to use it instead.",
-              )
+            ? gt`T3 Connect lets your devices find and reach your machines. Enter the address of a Connect service to turn it on.`
+            : gt`The service your devices use to find and reach your machines. Enter the address of your own to use it instead.`
         }
         status={
           <span data-testid="connect-service-source">
             {applied.relayUrl === null
-              ? gt("T3 Connect is not set up on this device.")
-              : gt("Using {host}. {source}.", {
-                  host: hostOf(applied.relayUrl),
-                  source: connectServiceSourceLabel(applied.source, messages),
-                })}
+              ? gt`T3 Connect is not set up on this device.`
+              : gt`Using ${{ host: hostOf(applied.relayUrl) }}. ${{ source: connectServiceSourceLabel(applied.source, messages) }}.`}
             {applied.relayUrl !== null && !signInWorksHere ? (
               <span className="block pt-0.5">
                 <T>
@@ -203,7 +196,7 @@ export function ConnectServiceForm({
               inputMode="url"
               autoComplete="off"
               spellCheck={false}
-              aria-label={gt("Connect address")}
+              aria-label={gt`Connect address`}
               placeholder="https://relay.example.com"
               value={relayUrl}
               onChange={(event) => edit(setRelayUrl)(event.target.value)}
@@ -217,7 +210,7 @@ export function ConnectServiceForm({
                 <T>Checking…</T>
               </>
             ) : (
-              gt("Save")
+              gt`Save`
             )}
           </Button>
           {saved ? (
@@ -227,7 +220,7 @@ export function ConnectServiceForm({
               disabled={checking}
               onClick={() => setPending(null)}
             >
-              {hasBuiltIn ? gt("Reset to built-in") : gt("Remove")}
+              {hasBuiltIn ? gt`Reset to built-in` : gt`Remove`}
             </Button>
           ) : null}
         </form>
@@ -253,17 +246,15 @@ export function ConnectServiceForm({
       ) : null}
       <AdvancedSettings targetIds={[]} openRequested={signInValuesNeeded}>
         <SettingsRow
-          title={gt("Sign-in key")}
-          description={gt(
-            "The Clerk publishable key. Leave these three empty to use the values the service publishes.",
-          )}
+          title={gt`Sign-in key`}
+          description={gt`The Clerk publishable key. Leave these three empty to use the values the service publishes.`}
           control={
             <div className="w-full @min-[32rem]/settings-row:w-72">
               <Input
                 font="mono"
                 autoComplete="off"
                 spellCheck={false}
-                aria-label={gt("Sign-in key")}
+                aria-label={gt`Sign-in key`}
                 placeholder="pk_live_…"
                 value={clerkPublishableKey}
                 onChange={(event) => edit(setClerkPublishableKey)(event.target.value)}
@@ -273,15 +264,15 @@ export function ConnectServiceForm({
           }
         />
         <SettingsRow
-          title={gt("Token template")}
-          description={gt("The name of the Clerk JWT template the service accepts.")}
+          title={gt`Token template`}
+          description={gt`The name of the Clerk JWT template the service accepts.`}
           control={
             <div className="w-full @min-[32rem]/settings-row:w-72">
               <Input
                 font="mono"
                 autoComplete="off"
                 spellCheck={false}
-                aria-label={gt("Token template")}
+                aria-label={gt`Token template`}
                 placeholder="t3-relay"
                 value={clerkJwtTemplate}
                 onChange={(event) => edit(setClerkJwtTemplate)(event.target.value)}
@@ -291,17 +282,15 @@ export function ConnectServiceForm({
           }
         />
         <SettingsRow
-          title={gt("Command-line client ID")}
-          description={gt(
-            "The Clerk OAuth client the t3 connect command signs in with. Optional in this app.",
-          )}
+          title={gt`Command-line client ID`}
+          description={gt`The Clerk OAuth client the t3 connect command signs in with. Optional in this app.`}
           control={
             <div className="w-full @min-[32rem]/settings-row:w-72">
               <Input
                 font="mono"
                 autoComplete="off"
                 spellCheck={false}
-                aria-label={gt("Command-line client ID")}
+                aria-label={gt`Command-line client ID`}
                 value={clerkCliOAuthClientId}
                 onChange={(event) => edit(setClerkCliOAuthClientId)(event.target.value)}
                 disabled={checking}
@@ -323,18 +312,14 @@ export function ConnectServiceForm({
             <AlertDialogTitle>
               {target === null
                 ? hasBuiltIn
-                  ? gt("Go back to the built-in service?")
-                  : gt("Remove this service?")
-                : gt("Use {host} for T3 Connect?", { host: hostOf(target) })}
+                  ? gt`Go back to the built-in service?`
+                  : gt`Remove this service?`
+                : gt`Use ${{ host: hostOf(target) }} for T3 Connect?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {desktop
-                ? gt(
-                    "T3 Code will restart. You will be signed out of the current service, and machines reached through it leave your list until you link them to the new one. Agents and terminals running on this computer will stop.",
-                  )
-                : gt(
-                    "This page will reload. You will be signed out of the current service, and machines reached through it leave your list until you link them to the new one.",
-                  )}
+                ? gt`T3 Code will restart. You will be signed out of the current service, and machines reached through it leave your list until you link them to the new one. Agents and terminals running on this computer will stop.`
+                : gt`This page will reload. You will be signed out of the current service, and machines reached through it leave your list until you link them to the new one.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {pending?.connect && pending.connect.key !== current?.connect?.key ? (
@@ -356,12 +341,12 @@ export function ConnectServiceForm({
               {applying ? (
                 <>
                   <Spinner size="sm" />
-                  {desktop ? gt("Restarting…") : gt("Reloading…")}
+                  {desktop ? gt`Restarting…` : gt`Reloading…`}
                 </>
               ) : desktop ? (
-                gt("Restart and switch")
+                gt`Restart and switch`
               ) : (
-                gt("Reload and switch")
+                gt`Reload and switch`
               )}
             </Button>
           </AlertDialogFooter>

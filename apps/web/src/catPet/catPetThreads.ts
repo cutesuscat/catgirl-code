@@ -1,12 +1,10 @@
 import type { CatPetThreadState } from "@t3tools/client-runtime/state/cat-pet";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { hasUnseenRunFailure } from "@t3tools/client-runtime/state/thread-settled";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 
 import { resolveBackgroundThreadRunStatus } from "../components/backgroundThreadAnnouncement";
-import {
-  resolveSidebarShellSection,
-  resolveSidebarThreadStatus,
-} from "../components/Sidebar.logic";
+import { resolveSidebarShellSection } from "../components/Sidebar.logic";
 
 type Shell = EnvironmentThreadShell;
 
@@ -41,7 +39,7 @@ export function catPetListedThreads(
 
 /** One thread in the pet's terms, by the sidebar's own status rules. */
 export function classifyCatPetThread(thread: Shell): CatPetThreadState {
-  const status = resolveSidebarThreadStatus(thread);
+  const status = resolveThreadListStatus(thread);
   const run = thread.latestRun;
   const completedAt = run?.completedAt ? Date.parse(run.completedAt) : Number.NaN;
   const visitedAt = thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NaN;

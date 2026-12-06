@@ -75,16 +75,14 @@ export function SettingsConnectServiceRouteScreen() {
     Dialog.confirm({
       title:
         settings === null
-          ? gt("Go back to the built-in service?")
-          : gt("Use {host} for T3 Connect?", { host: settings.relayUrl.replace("https://", "") }),
+          ? gt`Go back to the built-in service?`
+          : gt`Use ${{ host: settings.relayUrl.replace("https://", "") }} for T3 Connect?`,
       message:
-        gt(
-          "The app will restart. You will be signed out of the current service, and machines reached through it leave your list until you link them to the new one.",
-        ) +
+        gt`The app will restart. You will be signed out of the current service, and machines reached through it leave your list until you link them to the new one.` +
         (settings?.connect && settings.connect.key !== current?.connect?.key
           ? connectFirstUseText(settings, parseConnectSetupLink(relayUrl).fingerprint)
           : ""),
-      confirmText: gt("Restart and switch"),
+      confirmText: gt`Restart and switch`,
       onConfirm: () => void apply(settings),
     });
 
@@ -127,14 +125,14 @@ export function SettingsConnectServiceRouteScreen() {
     problem === null
       ? null
       : problem === "check-failed"
-        ? gt("Could not check this address. Try again.")
+        ? gt`Could not check this address. Try again.`
         : problem === "unchanged"
-          ? gt("This device already uses this service.")
+          ? gt`This device already uses this service.`
           : connectServiceCheckProblem(problem, messages);
   const busy = checking || applying;
 
   return (
-    <SettingsScreen title={gt("T3 Connect service")}>
+    <SettingsScreen title={gt`T3 Connect service`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -144,21 +142,16 @@ export function SettingsConnectServiceRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <SettingsSection
-          title={gt("Connect address")}
+          title={gt`Connect address`}
           footer={
             applied.relayUrl === null
-              ? gt(
-                  "T3 Connect is not set up on this device. Enter the address of a Connect service to turn it on.",
-                )
-              : gt("Using {host}. {source}.", {
-                  host: applied.relayUrl.replace("https://", ""),
-                  source: connectServiceSourceLabel(applied.source, messages),
-                })
+              ? gt`T3 Connect is not set up on this device. Enter the address of a Connect service to turn it on.`
+              : gt`Using ${{ host: applied.relayUrl.replace("https://", "") }}. ${{ source: connectServiceSourceLabel(applied.source, messages) }}.`
           }
         >
           <View className="gap-3 p-4">
             <ConnectionFormField
-              label={gt("Connect address")}
+              label={gt`Connect address`}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -170,7 +163,7 @@ export function SettingsConnectServiceRouteScreen() {
             {advancedOpen ? (
               <>
                 <ConnectionFormField
-                  label={gt("Sign-in key")}
+                  label={gt`Sign-in key`}
                   autoCapitalize="none"
                   autoCorrect={false}
                   placeholder="pk_live_…"
@@ -179,7 +172,7 @@ export function SettingsConnectServiceRouteScreen() {
                   onChangeText={edit(setClerkPublishableKey)}
                 />
                 <ConnectionFormField
-                  label={gt("Token template")}
+                  label={gt`Token template`}
                   autoCapitalize="none"
                   autoCorrect={false}
                   placeholder="t3-relay"
@@ -211,7 +204,7 @@ export function SettingsConnectServiceRouteScreen() {
             ) : null}
             <View className="flex-row flex-wrap gap-3">
               <Button
-                label={gt("Save")}
+                label={gt`Save`}
                 tone="primary"
                 loading={busy}
                 disabled={relayUrl.trim() === ""}
@@ -219,7 +212,7 @@ export function SettingsConnectServiceRouteScreen() {
               />
               {advancedOpen ? null : (
                 <Button
-                  label={gt("Advanced")}
+                  label={gt`Advanced`}
                   tone="text"
                   disabled={busy}
                   onPress={() => setAdvancedOpen(true)}
@@ -227,7 +220,7 @@ export function SettingsConnectServiceRouteScreen() {
               )}
               {saved ? (
                 <Button
-                  label={builtIn.relayUrl ? gt("Reset to built-in") : gt("Remove")}
+                  label={builtIn.relayUrl ? gt`Reset to built-in` : gt`Remove`}
                   disabled={busy}
                   onPress={() => confirm(null)}
                 />

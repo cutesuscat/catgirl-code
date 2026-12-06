@@ -41,8 +41,8 @@ export function ClientCertificateField(props: {
     void (remove ? removeClientCertificate(endpoint) : chooseClientCertificate(endpoint))
       .catch((error: unknown) => {
         Dialog.alert(
-          gt("Client certificate"),
-          error instanceof Error ? error.message : gt("Could not select certificate."),
+          gt`Client certificate`,
+          error instanceof Error ? error.message : gt`Could not select certificate.`,
         );
       })
       .finally(() => setBusy(false));
@@ -57,9 +57,9 @@ export function ClientCertificateField(props: {
         className="flex-row items-center justify-between px-4 py-3"
       >
         <View className="gap-1">
-          <Text className="text-sm text-foreground-muted">{gt("Advanced settings")}</Text>
+          <Text className="text-sm text-foreground-muted">{gt`Advanced settings`}</Text>
           {alias ? (
-            <Text className="text-xs text-foreground-muted">{gt("Certificate selected")}</Text>
+            <Text className="text-xs text-foreground-muted">{gt`Certificate selected`}</Text>
           ) : null}
         </View>
         <SymbolView
@@ -71,14 +71,12 @@ export function ClientCertificateField(props: {
       {expanded ? (
         <View className="gap-2 px-4 pb-3">
           <Text className="text-2xs font-t3-bold uppercase text-foreground-muted">
-            {gt("Client certificate (optional)")}
+            {gt`Client certificate (optional)`}
           </Text>
           <Text className="text-sm text-foreground-muted">
-            {alias ?? gt("None selected")}.{" "}
+            {alias ?? gt`None selected`}.{" "}
             {props.description ??
-              gt(
-                "Applies to this HTTPS host and port, including other environments using the same address.",
-              )}
+              gt`Applies to this HTTPS host and port, including other environments using the same address.`}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -87,11 +85,7 @@ export function ClientCertificateField(props: {
             className="rounded-xl bg-input px-4 py-3"
           >
             <Text className="text-foreground">
-              {busy
-                ? gt("Please wait…")
-                : alias
-                  ? gt("Change certificate")
-                  : gt("Select certificate")}
+              {busy ? gt`Please wait…` : alias ? gt`Change certificate` : gt`Select certificate`}
             </Text>
           </Pressable>
           {alias ? (
@@ -101,7 +95,7 @@ export function ClientCertificateField(props: {
               onPress={() => act(true)}
               className="px-4 py-2"
             >
-              <Text className="text-danger-foreground">{gt("Remove certificate")}</Text>
+              <Text className="text-danger-foreground">{gt`Remove certificate`}</Text>
             </Pressable>
           ) : null}
         </View>

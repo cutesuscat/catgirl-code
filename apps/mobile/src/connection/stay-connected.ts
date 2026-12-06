@@ -1,6 +1,6 @@
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { AsyncResult } from "effect/reactivity";
-import { msg } from "gt-react-native";
+import { msg, part, plural } from "gt-react-native";
 
 import { m } from "../i18n/messages";
 import { DEFAULT_STAY_CONNECTED_MODE } from "../lib/stayConnected";
@@ -12,20 +12,21 @@ import { environmentCatalog } from "./catalog";
 import { currentConnectActivity } from "./connect-ordering";
 import { configureStayConnected, stayConnectedAvailable } from "./stay-connected-native";
 
-export const STAY_CONNECTED_CHANNEL_NAME = msg("Staying connected", {
-  $context: "Android notification channel and title while the app keeps its connections open",
-});
+export const STAY_CONNECTED_CHANNEL_NAME = msg({
+  context: "Android notification channel and title while the app keeps its connections open",
+})`Staying connected`;
 
 /** "Connected to N machines", for the stay-connected notification. */
 export function stayConnectedText(connected: number): string {
   return m(
-    msg(
-      "{count, plural, =0 {Waiting for your machines} one {Connected to # machine} other {Connected to # machines}}",
+    msg({ context: "Android notification while the app keeps its connections open" })`${plural(
+      { count: connected },
       {
-        $context: "Android notification while the app keeps its connections open",
-        count: connected,
+        "=0": "Waiting for your machines",
+        one: part`Connected to ${{ count: connected }} machine`,
+        other: part`Connected to ${{ count: connected }} machines`,
       },
-    ),
+    )}`,
   );
 }
 
@@ -55,9 +56,7 @@ export function installStayConnected(): () => void {
       title: m(STAY_CONNECTED_CHANNEL_NAME),
       text: stayConnectedText(connected),
       disconnect: m(
-        msg("Disconnect", {
-          $context: "Android notification action: close every connection now",
-        }),
+        msg({ context: "Android notification action: close every connection now" })`Disconnect`,
       ),
     };
     const key = JSON.stringify([mode, enabled.size, working, texts]);

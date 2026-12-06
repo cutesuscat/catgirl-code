@@ -163,11 +163,11 @@ export function CatPetPill(props: {
   const line = catPetStatusLine(props.snapshot, { now: props.now });
   const threads = (props.snapshot?.threads ?? []).slice(0, CAT_PET_LIST_MAX);
   const words = {
-    "needs-you": gt("Needs you"),
-    limited: gt("Usage limit"),
-    failed: gt("Failed"),
-    working: gt("Working"),
-    done: gt("Done"),
+    "needs-you": gt`Needs you`,
+    limited: gt`Usage limit`,
+    failed: gt`Failed`,
+    working: gt`Working`,
+    done: gt`Done`,
   } as const;
   const motion = props.reduced ? null : "transition-all duration-200 ease-out";
   return (
@@ -200,7 +200,7 @@ export function CatPetPill(props: {
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label={gt("New chat")}
+                aria-label={gt`New chat`}
                 onClick={props.onNewChat}
                 className={cn(
                   "flex h-8 min-w-9.5 items-center justify-center rounded-full px-2",
@@ -211,7 +211,7 @@ export function CatPetPill(props: {
           >
             <Icon name="pencil" className="size-4.5" />
           </TooltipTrigger>
-          <TooltipPopup side="bottom">{gt("New chat")}</TooltipPopup>
+          <TooltipPopup side="bottom">{gt`New chat`}</TooltipPopup>
         </Tooltip>
         {any ? (
           <>
@@ -222,7 +222,7 @@ export function CatPetPill(props: {
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={gt("Tasks")}
+                    aria-label={gt`Tasks`}
                     onClick={props.onToggleList}
                     className={cn("flex h-8 items-center gap-1.5 rounded-full px-2", PRESS)}
                   />

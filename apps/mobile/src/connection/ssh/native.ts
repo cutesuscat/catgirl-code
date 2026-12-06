@@ -124,10 +124,7 @@ export function sshFailureMessage(cause: unknown): string {
   switch (sshErrorCode(cause)) {
     case "ERR_SSH_AUTH":
       return m(
-        msg(
-          "The host did not accept this device's SSH key. Add the key from Settings > SSH to its {file}.",
-          { file: "authorized_keys" },
-        ),
+        msg`The host did not accept this device's SSH key. Add the key from Settings > SSH to its ${{ file: "authorized_keys" }}.`,
       );
     case "ERR_SSH_NO_KEY":
       return m(msg("Create an SSH key in Settings > SSH first."));

@@ -1,4 +1,4 @@
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,17 +14,17 @@ import { SettingsSection } from "./components/SettingsSection";
 
 export const STAY_CONNECTED_OPTIONS: ReadonlyArray<{
   readonly mode: StayConnectedMode;
-  readonly label: string;
+  readonly label: string | Msg;
   readonly description: string;
 }> = [
   {
     mode: "off",
-    label: msg("Off", { $context: "stay connected in the background: never" }),
+    label: msg({ context: "stay connected in the background: never" })`Off`,
     description: msg("Your machines reconnect when you come back to the app."),
   },
   {
     mode: "10m",
-    label: msg("10 minutes", { $context: "stay connected in the background for this long" }),
+    label: msg({ context: "stay connected in the background for this long" })`10 minutes`,
     description: msg("Your machines stay connected for 10 minutes after you leave the app."),
   },
   {
@@ -34,12 +34,12 @@ export const STAY_CONNECTED_OPTIONS: ReadonlyArray<{
   },
   {
     mode: "always",
-    label: msg("Always", { $context: "stay connected in the background: with no time limit" }),
+    label: msg({ context: "stay connected in the background: with no time limit" })`Always`,
     description: msg("Your machines stay connected until you tap Disconnect in the notification."),
   },
 ];
 
-export function stayConnectedOptionLabel(mode: StayConnectedMode): string {
+export function stayConnectedOptionLabel(mode: StayConnectedMode): string | Msg {
   return (
     STAY_CONNECTED_OPTIONS.find((option) => option.mode === mode) ?? STAY_CONNECTED_OPTIONS[1]!
   ).label;
@@ -57,7 +57,7 @@ export function SettingsStayConnectedRouteScreen() {
     : null;
 
   return (
-    <SettingsScreen title={gt("Stay connected")}>
+    <SettingsScreen title={gt`Stay connected`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -65,7 +65,7 @@ export function SettingsStayConnectedRouteScreen() {
         contentContainerClassName="gap-3 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <SettingsSection title={gt("Stay connected in the background")}>
+        <SettingsSection title={gt`Stay connected in the background`}>
           {STAY_CONNECTED_OPTIONS.map((option, index) => (
             <SettingsChoiceRow
               key={option.mode}
@@ -81,9 +81,7 @@ export function SettingsStayConnectedRouteScreen() {
           ))}
         </SettingsSection>
         <Text className="px-2 text-sm text-foreground-muted">
-          {gt(
-            "While your machines stay connected, Android shows a notification and the app uses some battery.",
-          )}
+          {gt`While your machines stay connected, Android shows a notification and the app uses some battery.`}
         </Text>
       </ScrollView>
     </SettingsScreen>

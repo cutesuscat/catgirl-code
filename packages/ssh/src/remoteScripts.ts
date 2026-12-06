@@ -14,6 +14,7 @@ import {
 } from "@t3tools/shared/catgirlReleaseSignature";
 import { CATGIRL_COMMAND, CATGIRL_INSTALL_SCRIPT_URL } from "@t3tools/shared/catgirlRelease";
 import { cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
+import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
 import { extractJsonObject, fromLenientJson } from "@t3tools/shared/schemaJson";
 import { satisfiesSemverRange } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
@@ -387,6 +388,7 @@ fi
 # Self-contained release archive: no Node, npm, or compiler on the remote.
 # Unpacked into the pinned-runtime layout so \`t3 service install\` reuses it.
 T3_RELEASE_BASE_URL=@@T3_RELEASE_BASE_URL@@
+T3_RELEASE_BASE_URL_SHOWN=@@T3_RELEASE_BASE_URL_SHOWN@@
 @@T3_HOME_FUNCTION@@
 CG_SERVER_HOME="$(catgirl_home)"
 T3_RUNTIME_DIR="$CG_SERVER_HOME/runtime/versions/$T3_ARCHIVE_VERSION"
@@ -444,7 +446,7 @@ if ! t3_runtime_ready; then
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
     else printf 'Remote host needs curl or wget to download %s.\\n' "$T3_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download ${CATGIRL_COMMAND} %s from %s. If this host cannot reach it, install ${CATGIRL_COMMAND} %s on it with @@T3_INSTALL_SCRIPT_URL@@ (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$1" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
+      printf 'Could not download ${CATGIRL_COMMAND} %s from %s. If this host cannot reach it, install ${CATGIRL_COMMAND} %s on it with @@T3_INSTALL_SCRIPT_URL@@ (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
@@ -492,11 +494,33 @@ fi
 exec "$T3_RUNTIME_DIR/${CATGIRL_COMMAND}" "$@"
 `;
 
-// kill -0 also passes for a zombie, a reused PID and, on Linux, a thread ID,
-// which ps does not list. Only the serve command the launcher started counts;
-// where ps cannot look up a PID at all, trust kill -0.
-const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `managed_server_running() {
+// kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID
+// counts only while both its real and effective uid are this account's: ps, else /proc
+// (BusyBox ps has no -p), else not at all. A managed server must also run the serve command.
+const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `pid_ours() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
+  OWN_UID="$(id -u 2>/dev/null || true)"
+  [ -n "$OWN_UID" ] || return 1
+  if OWNER_STAT="$(ps -o stat= -p "$1" 2>/dev/null)" &&
+    OWNER_UID="$(ps -o ruid= -o uid= -p "$1" 2>/dev/null)"; then
+    case "$OWNER_STAT" in
+      "" | *Z*) return 1 ;;
+    esac
+  elif [ -r "/proc/$1/status" ]; then
+    OWNER_STAT="$(sed -n 's/^State:[[:space:]]*\\([A-Za-z]\\).*/\\1/p' "/proc/$1/status" 2>/dev/null || true)"
+    OWNER_UID="$(sed -n 's/^Uid:[[:space:]]*\\([0-9]*\\)[[:space:]]*\\([0-9]*\\).*/\\1 \\2/p' "/proc/$1/status" 2>/dev/null || true)"
+    # A thread has a status file too, under its process's Tgid.
+    [ "$(sed -n 's/^Tgid:[[:space:]]*//p' "/proc/$1/status" 2>/dev/null || true)" = "$1" ] || return 1
+    case "$OWNER_STAT" in
+      "" | Z | X) return 1 ;;
+    esac
+  else
+    return 1
+  fi
+  [ "$(printf '%s' "$OWNER_UID" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')" = "$OWN_UID $OWN_UID" ]
+}
+managed_server_running() {
+  pid_ours "$1" || return 1
   if MANAGED_ARGS="$(ps -ww -o args= -p "$1" 2>/dev/null)"; then
     case "$MANAGED_ARGS" in
       *" serve --host 127.0.0.1 --port "[0-9]*) return 0 ;;
@@ -764,9 +788,12 @@ DEFAULT_RUNTIME_INFO="$(resolve_default_runtime_port 2>/dev/null || true)"
 DEFAULT_RUNTIME_PID=""
 DEFAULT_REMOTE_PORT=""
 ADOPTED_PID=""
-if [ -n "$DEFAULT_RUNTIME_INFO" ]; then
+if [ -n "$DEFAULT_RUNTIME_INFO" ] && pid_ours "\${DEFAULT_RUNTIME_INFO%% *}"; then
   DEFAULT_RUNTIME_PID="\${DEFAULT_RUNTIME_INFO%% *}"
   DEFAULT_REMOTE_PORT="\${DEFAULT_RUNTIME_INFO#* }"
+else
+  # Once its server is gone, another OS account can listen on the recorded port.
+  DEFAULT_RUNTIME_INFO=""
 fi
 # The managed server runs on the default home, so it writes the default
 # runtime file too. When that file names the PID this launcher recorded as
@@ -836,7 +863,9 @@ if [ "$REMOTE_MANAGED" = "external" ]; then
   # it again could catch a momentary stall and launch a second server beside it.
   if server_running "$ADOPTED_PID"; then
     :
-  elif [ -z "$REMOTE_PORT" ] || ! wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@"; then
+  else
+    # Only a live runtime record, adopted above, shows this account's server still owns the
+    # recorded port. Once that server is gone, another OS account can listen there.
     REMOTE_PID=""
     REMOTE_PORT=""
     REMOTE_MANAGED=""
@@ -1029,7 +1058,13 @@ esac
 REMOTE_MANAGED="$(cat "$STATE_DIR/managed" 2>/dev/null || true)"
 case "$REMOTE_MANAGED" in
   managed) managed_server_running "$(cat "$STATE_DIR/pid" 2>/dev/null || true)" || not_reusable "the server stopped" ;;
-  external) ;;
+  external)
+    # Once a borrowed server is gone, another OS account can listen on its port.
+    RUNTIME_RECORD="$(tr -d '[:space:]' 2>/dev/null <"$DEFAULT_SERVER_HOME/userdata/server-runtime.json" || true)"
+    RUNTIME_PID="$(printf '%s' "$RUNTIME_RECORD" | sed -n 's/.*"pid":\\([0-9][0-9]*\\).*/\\1/p')"
+    RUNTIME_PORT="$(printf '%s' "$RUNTIME_RECORD" | sed -n 's/.*"port":\\([0-9][0-9]*\\).*/\\1/p')"
+    [ "$RUNTIME_PORT" = "$REMOTE_PORT" ] && pid_ours "$RUNTIME_PID" || not_reusable "the borrowed server is gone"
+    ;;
   *) not_reusable "no server on record" ;;
 esac
 printf '{"remotePort":%s,"serverKind":"%s"}\\n' "$REMOTE_PORT" "$REMOTE_MANAGED"
@@ -1067,11 +1102,12 @@ REMOTE_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
 if [ "$REMOTE_MANAGED" != "external" ] && managed_server_running "$REMOTE_PID"; then
   kill "$REMOTE_PID" 2>/dev/null || true
   WAIT_COUNT=0
-  while kill -0 "$REMOTE_PID" 2>/dev/null && [ "$WAIT_COUNT" -lt 20 ]; do
+  # An exited server that nobody reaps still passes kill -0.
+  while managed_server_running "$REMOTE_PID" && [ "$WAIT_COUNT" -lt 20 ]; do
     WAIT_COUNT=$((WAIT_COUNT + 1))
     sleep 0.1
   done
-  if kill -0 "$REMOTE_PID" 2>/dev/null; then
+  if managed_server_running "$REMOTE_PID"; then
     printf 'Remote T3 server with PID %s did not stop within 2 seconds. Its ownership files were kept.\\n' "$REMOTE_PID" >&2
     exit 1
   fi
@@ -1131,6 +1167,9 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
       T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
       T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
+      // The download error reaches the desktop's error and trace, so it names the mirror
+      // without its credentials.
+      T3_RELEASE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
       T3_INSTALL_SCRIPT_URL: CATGIRL_INSTALL_SCRIPT_URL,
       T3_ARCHIVE_LOCK_WAIT_SECONDS: String(REMOTE_ARCHIVE_LOCK_WAIT_SECONDS),
       T3_ARCHIVE_DOWNLOAD_SECONDS: String(REMOTE_ARCHIVE_DOWNLOAD_SECONDS),
@@ -1186,7 +1225,7 @@ export function buildRemoteReuseScript(input?: RemoteT3RunnerOptions): string {
   });
 }
 
-/** Runs the reuse script without a login shell: it needs only sh, cat, cmp, ps and kill. */
+/** Runs the reuse script without a login shell: it needs only sh, cat, cmp, ps, kill, tr and sed. */
 export const remoteReuseShellArgs = (stateKey: string) => ["sh", "-s", "--", stateKey];
 
 export function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOptions): string {

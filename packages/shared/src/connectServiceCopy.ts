@@ -1,5 +1,5 @@
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import { connectDocumentProblemText } from "./connectDocumentCopy.ts";
 import type {
@@ -18,7 +18,7 @@ const INVALID_FIELD_COPY: Readonly<Record<ConnectServiceField, string>> = {
 /** Why a Connect service could not be saved, in the order a person would fix it. */
 export function connectServiceCheckProblem(
   check: Exclude<ConnectServiceCheck, { readonly _tag: "Ready" }>,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   switch (check._tag) {
     case "InvalidFields":
@@ -31,9 +31,7 @@ export function connectServiceCheckProblem(
       return resolve(msg("This address answers, but it is not a T3 Connect service."));
     case "RelayAddressMismatch":
       return resolve(
-        msg("This service is known by another address. Use {relayUrl} instead.", {
-          relayUrl: check.relayUrl,
-        }),
+        msg`This service is known by another address. Use ${{ relayUrl: check.relayUrl }} instead.`,
       );
     case "NotPublished":
       return resolve(
@@ -54,7 +52,7 @@ export function connectServiceCheckProblem(
 
 export function connectServiceSourceLabel(
   source: ConnectServiceSource,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   switch (source) {
     case "built-in":

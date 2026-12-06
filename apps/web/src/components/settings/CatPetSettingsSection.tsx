@@ -407,16 +407,16 @@ export function CatPetSettingsSection() {
       />
       {isElectron ? (
         <SettingsRow
-          title={gt("Clicking her")}
-          description={gt("Dragging her always moves her.")}
+          title={gt`Clicking her`}
+          description={gt`Dragging her always moves her.`}
           control={
             <Choice
-              label={gt("What clicking the pet does")}
+              label={gt`What clicking the pet does`}
               value={settings.clickAction}
               disabled={off}
               options={[
-                ["app", gt("Opens T3 Code")],
-                ["tasks", gt("Shows tasks")],
+                ["app", gt`Opens T3 Code`],
+                ["tasks", gt`Shows tasks`],
               ]}
               onChange={(clickAction) => update({ clickAction })}
             />
@@ -424,11 +424,11 @@ export function CatPetSettingsSection() {
         />
       ) : null}
       <SettingsRow
-        title={gt("Task pop-ups")}
-        description={gt("One short line under her when a task finishes, fails or needs you.")}
+        title={gt`Task pop-ups`}
+        description={gt`One short line under her when a task finishes, fails or needs you.`}
         control={
           <Toggle
-            label={gt("Show task pop-ups")}
+            label={gt`Show task pop-ups`}
             checked={settings.taskPopups}
             disabled={off}
             onChange={(taskPopups) => update({ taskPopups })}

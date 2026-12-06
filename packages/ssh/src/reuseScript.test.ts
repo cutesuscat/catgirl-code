@@ -89,8 +89,18 @@ describe("remote reuse check", () => {
     assert.isFalse(result.catcodeRan);
   });
 
+  const borrowedRecord =
+    (pid: number, port: number) =>
+    (home: string): void => {
+      NodeFS.mkdirSync(NodePath.join(home, ".catcode/userdata"), { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(home, ".catcode/userdata/server-runtime.json"),
+        JSON.stringify({ version: 1, pid, port, origin: `http://127.0.0.1:${port}` }, null, 2),
+      );
+    };
+
   it("names a borrowed server, which the client still probes", () => {
-    const result = runReuse({ kind: "external", port: "4888" });
+    const result = runReuse({ kind: "external", port: "4888" }, borrowedRecord(process.pid, 4888));
     assert.strictEqual(result.status, 0, result.stderr);
     assert.deepStrictEqual(JSON.parse(result.stdout), {
       remotePort: 4888,
@@ -104,6 +114,17 @@ describe("remote reuse check", () => {
     ["the port is not a number", { kind: "managed", port: "59x9" }],
     ["the kind is unknown", { kind: "", port: "5999" }],
     ["the managed server stopped", { ...live, pid: 999_999_999 }],
+    ["a borrowed server has no runtime record", { kind: "external", port: "4888" }],
+    [
+      "a borrowed server's process is gone",
+      { kind: "external", port: "4888" },
+      borrowedRecord(999_999_999, 4888),
+    ],
+    [
+      "the runtime record names another port",
+      { kind: "external", port: "4888" },
+      borrowedRecord(process.pid, 4999),
+    ],
     ["the runner changed (a new version: the update path)", { ...live, runner: "old\n" }],
     [
       "an update was deferred, so the launch must ask again",

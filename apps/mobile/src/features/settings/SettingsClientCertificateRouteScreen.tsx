@@ -27,7 +27,7 @@ export function SettingsClientCertificateRouteScreen() {
   const insets = useSafeAreaInsets();
   const origin = relayCertificateOrigin();
   return (
-    <SettingsScreen title={gt("Client certificate")}>
+    <SettingsScreen title={gt`Client certificate`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -37,11 +37,11 @@ export function SettingsClientCertificateRouteScreen() {
       >
         {!clientCertificatesAvailable ? (
           <Text className="px-4 text-foreground-muted">
-            {gt("Client certificates need the Android custom build.")}
+            {gt`Client certificates need the Android custom build.`}
           </Text>
         ) : origin === null ? (
           <Text className="px-4 text-foreground-muted">
-            {gt("This build has no {product} relay configured.", { product: "T3 Connect" })}
+            {gt`This build has no ${{ product: "T3 Connect" }} relay configured.`}
           </Text>
         ) : (
           <DefaultCertificate origin={origin} />
@@ -65,25 +65,22 @@ function DefaultCertificate({ origin }: { readonly origin: string }) {
     void (remove ? removeClientCertificate(origin) : chooseClientCertificate(origin))
       .catch((error: unknown) => {
         Dialog.alert(
-          gt("Client certificate"),
-          error instanceof Error ? error.message : gt("Could not select certificate."),
+          gt`Client certificate`,
+          error instanceof Error ? error.message : gt`Could not select certificate.`,
         );
       })
       .finally(() => setBusy(false));
   };
   return (
     <SettingsSection
-      title={gt("Default for {product} machines", { product: "T3 Connect" })}
-      footer={gt(
-        "Sent to every machine under {domain} that asks for one, including machines added later. A certificate chosen for one environment's own address takes priority.",
-        { domain },
-      )}
+      title={gt`Default for ${{ product: "T3 Connect" }} machines`}
+      footer={gt`Sent to every machine under ${{ domain }} that asks for one, including machines added later. A certificate chosen for one environment's own address takes priority.`}
     >
       <View className="gap-3 px-4 py-4">
         <View className="gap-1">
-          <Text className="text-sm text-foreground-muted">{gt("Selected certificate")}</Text>
+          <Text className="text-sm text-foreground-muted">{gt`Selected certificate`}</Text>
           <Text className="text-base text-foreground">
-            {alias ?? gt("None", { $context: "no client certificate is selected" })}
+            {alias ?? gt({ context: "no client certificate is selected" })`None`}
           </Text>
         </View>
         <Pressable
@@ -93,11 +90,7 @@ function DefaultCertificate({ origin }: { readonly origin: string }) {
           className="rounded-xl bg-input px-4 py-3"
         >
           <Text className="text-foreground">
-            {busy
-              ? gt("Please wait…")
-              : alias
-                ? gt("Change certificate")
-                : gt("Select certificate")}
+            {busy ? gt`Please wait…` : alias ? gt`Change certificate` : gt`Select certificate`}
           </Text>
         </Pressable>
         {alias ? (
@@ -107,7 +100,7 @@ function DefaultCertificate({ origin }: { readonly origin: string }) {
             onPress={() => act(true)}
             className="px-4 py-2"
           >
-            <Text className="text-danger-foreground">{gt("Remove certificate")}</Text>
+            <Text className="text-danger-foreground">{gt`Remove certificate`}</Text>
           </Pressable>
         ) : null}
       </View>

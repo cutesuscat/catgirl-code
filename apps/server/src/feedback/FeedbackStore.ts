@@ -33,6 +33,7 @@ import {
   FeedbackNotRequestedError,
   MAX_REPORTS_OUTSIDE_TURNS_PER_HOUR,
   MAX_REPORTS_PER_TURN,
+  REPEAT_REPORT_WINDOW_HOURS,
   FeedbackOffError,
   type FeedbackReport,
   FeedbackStorageError,
@@ -61,6 +62,8 @@ export interface UnpromptedReport {
   readonly source: FeedbackSource;
   readonly threadId: ThreadId | null;
   readonly runId: RunId | null;
+  /** The closed code of the subject tool's latest failed call in this thread, when it has one. */
+  readonly errorCode: string | undefined;
   readonly dimensions: Partial<ProviderDimensions>;
 }
 
@@ -150,14 +153,32 @@ const make = Effect.gen(function* () {
     return (row?.count ?? 0) >= MAX_REPORTS_OUTSIDE_TURNS_PER_HOUR ? ("hour" as const) : undefined;
   });
 
+  /** Whether this machine already sent an unprompted report of this problem in the window. */
+  const alreadySent = Effect.fn("FeedbackStore.alreadySent")(function* (
+    subject: string,
+    errorCode: string | null,
+  ) {
+    const since = DateTime.formatIso(
+      DateTime.subtract(yield* DateTime.now, { hours: REPEAT_REPORT_WINDOW_HOURS }),
+    );
+    const [row] = yield* sql<{ readonly found: number }>`
+      SELECT 1 AS found FROM agent_feedback
+      WHERE subject = ${subject} AND error_code IS ${errorCode}
+        AND user_requested = 0 AND sent = 1 AND created_at > ${since}
+      LIMIT 1`;
+    return row !== undefined;
+  });
+
   /**
    * Inserts a report under the settings lock, so a switch to Off is wholly before or after it: a
    * read cannot return the mode an update is replacing. An unprompted report takes `lock` inside
-   * it for its limit; a requested one is called under `answering`.
+   * it for its limit; a requested one is called under `answering`. Answers whether to send it:
+   * false for an unprompted repeat, which is stored as not sent.
    */
   const insert = Effect.fn("FeedbackStore.insert")(function* (
     report: Omit<FeedbackReport, "sent">,
     runId: RunId | null,
+    errorCode: string | null = null,
     approved?: AgentFeedbackRecipient,
   ) {
     const traceJson = yield* encodeTrace(report.trace).pipe(Effect.mapError(storageError));
@@ -170,6 +191,7 @@ const make = Effect.gen(function* () {
           }
           // Last before the insert: the mode can change while a card waits.
           yield* allowedBy(mode, report.userRequested, report.source);
+          const send = report.userRequested || !(yield* alreadySent(report.subject, errorCode));
           yield* sql`INSERT INTO agent_feedback ${sql.insert({
             id: report.id,
             thread_id: report.threadId,
@@ -183,10 +205,12 @@ const make = Effect.gen(function* () {
             user_requested: report.userRequested ? 1 : 0,
             trace: traceJson,
             source: report.source,
+            error_code: errorCode,
             // Marked sent before the hand-off and cleared only on a refusal, so a delivery cut
             // short reads as sent.
-            sent: 1,
+            sent: send ? 1 : 0,
           })}`;
+          return send;
         }),
       );
     return yield* settings
@@ -198,8 +222,8 @@ const make = Effect.gen(function* () {
           if (report.userRequested && mode !== "off" && refused) {
             return yield* new FeedbackRecipient.FeedbackRecipientChangedError({});
           }
-          yield* report.userRequested ? write(mode) : lock.withPermit(write(mode));
-          return agentFeedback.recipient;
+          const send = yield* report.userRequested ? write(mode) : lock.withPermit(write(mode));
+          return { recipient: agentFeedback.recipient, send };
         }),
       )
       .pipe(
@@ -219,16 +243,18 @@ const make = Effect.gen(function* () {
     report: Omit<FeedbackReport, "sent">,
     dimensions: Partial<ProviderDimensions>,
     recipient: AgentFeedbackRecipient,
+    errorCode?: string,
   ) {
     const { kind, subject, expected, actual, workaround, trace, userRequested, source } = report;
     // A report links to no install. One that left without the user seeing it carries only its
-    // categories; the agent's text stays in the local copy.
+    // categories and the failed call's code; the agent's text stays in the local copy.
     const sent = yield* FeedbackRecipient.sender(recipient, analytics).record(
       "agent.feedback",
       {
         kind,
         subject,
         ...(userRequested ? { expected, actual, workaround } : {}),
+        ...(errorCode === undefined ? {} : { errorCode }),
         trace,
         userRequested,
         source,
@@ -251,6 +277,7 @@ const make = Effect.gen(function* () {
     source,
     threadId,
     runId,
+    errorCode,
     dimensions,
   }: UnpromptedReport) {
     const report = {
@@ -262,10 +289,13 @@ const make = Effect.gen(function* () {
       createdAt: DateTime.formatIso(yield* DateTime.now),
     };
     // An unprompted report has no card whose recipient could have changed.
-    const recipient = yield* insert(report, runId).pipe(
+    const { recipient, send } = yield* insert(report, runId, errorCode ?? null).pipe(
       Effect.catchTags({ FeedbackRecipientChangedError: Effect.die }),
     );
-    return { ...report, sent: yield* deliver(report, dimensions, recipient) };
+    return {
+      ...report,
+      sent: send && (yield* deliver(report, dimensions, recipient, errorCode)),
+    };
   });
 
   const showCard = Effect.fn("FeedbackStore.showCard")(function* (card: FeedbackCard) {
@@ -364,24 +394,24 @@ const make = Effect.gen(function* () {
             threadId: input.threadId,
             createdAt: DateTime.formatIso(yield* DateTime.now),
           };
-          const recipient = yield* insert(report, card.runId, input.recipient).pipe(
+          const inserted = yield* insert(report, card.runId, null, input.recipient).pipe(
             Effect.catchTags({
               FeedbackOffError: () => Effect.undefined,
               // Catgirl Code: the card stays open, to be read again and answered.
               FeedbackRecipientChangedError: () => fail("recipient_changed"),
             }),
           );
-          if (recipient === undefined) {
+          if (inserted === undefined) {
             yield* settle("cancelled");
             return yield* fail("feedback_off");
           }
           const sent = yield* deliver(
             report,
             run === undefined ? {} : providerDimensions(providerList, run.modelSelection),
-            recipient,
+            inserted.recipient,
           );
           // Telemetry off keeps the report on this machine, so the card says not sent.
-          const title = FeedbackRecipient.cardTitle(recipient);
+          const title = FeedbackRecipient.cardTitle(inserted.recipient);
           yield* sent ? settle("sent", trace, title) : settle("cancelled", undefined, title);
         }),
       )

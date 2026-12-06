@@ -38,7 +38,7 @@ export function SettingsSshRouteScreen() {
       >
         {sshNative === null ? (
           <Text className="px-4 text-foreground-muted">
-            {gt("SSH environments need the Android app.")}
+            {gt`SSH environments need the Android app.`}
           </Text>
         ) : (
           <SshSettings native={sshNative} />
@@ -106,9 +106,9 @@ function SshSettings({ native }: { readonly native: SshNative }) {
 
   const forgetHost = (host: SshKnownHost) =>
     Dialog.confirm({
-      title: gt("Remove {hosts}?", { hosts: host.names.join(", ") }),
-      message: gt("You will be asked to check its key again on the next connection."),
-      confirmText: gt("Remove"),
+      title: gt`Remove ${{ hosts: host.names.join(", ") }}?`,
+      message: gt`You will be asked to check its key again on the next connection.`,
+      confirmText: gt`Remove`,
       destructive: true,
       onConfirm: () =>
         void run(null, async () => {
@@ -120,29 +120,25 @@ function SshSettings({ native }: { readonly native: SshNative }) {
   return (
     <>
       <SettingsSection
-        title={gt("This device's key")}
+        title={gt`This device's key`}
         footer={
           key === null
-            ? gt("An ed25519 key that stays on this device and is never backed up.")
-            : gt("Add this line to {path} on each host. It is the only key the app uses.", {
-                path: "~/.ssh/authorized_keys",
-              })
+            ? gt`An ed25519 key that stays on this device and is never backed up.`
+            : gt`Add this line to ${{ path: "~/.ssh/authorized_keys" }} on each host. It is the only key the app uses.`
         }
       >
         {key === null ? (
           <>
             <ListActionRow
               icon="plus"
-              label={gt("Create SSH key")}
+              label={gt`Create SSH key`}
               loading={busy === "key"}
               onPress={createKey}
             />
             <ListActionRow
               icon={{ ios: "lock", android: "lock" }}
-              label={gt("Use a key from this phone's keychain")}
-              description={gt(
-                "An RSA or EC key you installed in Android, which survives reinstalling the app.",
-              )}
+              label={gt`Use a key from this phone's keychain`}
+              description={gt`An RSA or EC key you installed in Android, which survives reinstalling the app.`}
               disabled={busy === "key"}
               onPress={pickKeychainKey}
             />
@@ -156,36 +152,31 @@ function SshSettings({ native }: { readonly native: SshNative }) {
               <Text className="text-xs text-foreground-muted">{key.fingerprint}</Text>
               {key.keychainAlias ? (
                 <Text className="text-xs text-foreground-muted">
-                  {gt(
-                    "Kept in this phone's keychain as {alias}. Android signs with it; the app never holds the key.",
-                    { alias: key.keychainAlias },
-                  )}
+                  {gt`Kept in this phone's keychain as ${{ alias: key.keychainAlias }}. Android signs with it; the app never holds the key.`}
                 </Text>
               ) : null}
             </View>
             <View className="ml-4 border-t border-border-subtle" />
             <ListActionRow
               icon="doc.on.doc"
-              label={gt("Copy public key")}
+              label={gt`Copy public key`}
               onPress={() => copyKey(key.line)}
             />
             <ListActionRow
               icon="square.and.arrow.up"
-              label={gt("Share public key")}
+              label={gt`Share public key`}
               onPress={() => void Share.share({ message: key.line })}
             />
             <ListActionRow
               icon="arrow.clockwise"
-              label={gt("Replace key")}
+              label={gt`Replace key`}
               tone="danger"
               loading={busy === "key"}
               onPress={() =>
                 Dialog.confirm({
-                  title: gt("Replace this device's SSH key?"),
-                  message: gt(
-                    "Hosts stop accepting this device until you add the new key to them.",
-                  ),
-                  confirmText: gt("Replace"),
+                  title: gt`Replace this device's SSH key?`,
+                  message: gt`Hosts stop accepting this device until you add the new key to them.`,
+                  confirmText: gt`Replace`,
                   destructive: true,
                   onConfirm: createKey,
                 })
@@ -193,16 +184,14 @@ function SshSettings({ native }: { readonly native: SshNative }) {
             />
             <ListActionRow
               icon={{ ios: "lock", android: "lock" }}
-              label={gt("Use a key from this phone's keychain")}
+              label={gt`Use a key from this phone's keychain`}
               tone="danger"
               disabled={busy === "key"}
               onPress={() =>
                 Dialog.confirm({
-                  title: gt("Replace this device's SSH key?"),
-                  message: gt(
-                    "Hosts stop accepting this device until you add the new key to them.",
-                  ),
-                  confirmText: gt("Choose a key"),
+                  title: gt`Replace this device's SSH key?`,
+                  message: gt`Hosts stop accepting this device until you add the new key to them.`,
+                  confirmText: gt`Choose a key`,
                   destructive: true,
                   onConfirm: pickKeychainKey,
                 })
@@ -213,13 +202,11 @@ function SshSettings({ native }: { readonly native: SshNative }) {
       </SettingsSection>
 
       <SettingsSection
-        title={gt("SSH config")}
-        footer={gt("Uses Host, HostName, User, Port, ProxyJump and HostKeyAlias, as in {path}.", {
-          path: "~/.ssh/config",
-        })}
+        title={gt`SSH config`}
+        footer={gt`Uses Host, HostName, User, Port, ProxyJump and HostKeyAlias, as in ${{ path: "~/.ssh/config" }}.`}
       >
         <AppTextInput
-          accessibilityLabel={gt("SSH config")}
+          accessibilityLabel={gt`SSH config`}
           multiline
           autoCapitalize="none"
           autoCorrect={false}
@@ -238,7 +225,7 @@ function SshSettings({ native }: { readonly native: SshNative }) {
         <View className="ml-4 border-t border-border-subtle" />
         <ListActionRow
           icon="checkmark.circle"
-          label={gt("Save config")}
+          label={gt`Save config`}
           disabled={config === savedConfig}
           loading={busy === "config"}
           onPress={saveConfig}
@@ -246,11 +233,11 @@ function SshSettings({ native }: { readonly native: SshNative }) {
       </SettingsSection>
 
       <SettingsSection
-        title={gt("Trusted host keys")}
-        footer={gt("A host's key is added when you confirm it while adding an environment.")}
+        title={gt`Trusted host keys`}
+        footer={gt`A host's key is added when you confirm it while adding an environment.`}
       >
         {knownHosts.length === 0 ? (
-          <ListActionRow label={gt("None yet")} disabled onPress={() => undefined} />
+          <ListActionRow label={gt`None yet`} disabled onPress={() => undefined} />
         ) : (
           knownHosts.map((host) => (
             <ListActionRow
