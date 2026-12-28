@@ -180,7 +180,8 @@ jobs:
           [[ "$("$unpacked/catcode" --version)" == "catcode v$VERSION" ]]
           "$unpacked/catcode" --help > help.txt
           grep -q "Catgirl Code" help.txt
-          grep -rq "TELEMETRY_ON_BY_DEFAULT = false" apps/server/dist
+          # The bundler inlines this constant; the source maps keep its declaration.
+          grep -rqE "TELEMETRY_ON_BY_DEFAULT(: boolean)? = false" apps/server/dist
           grep -rqF "$(node scripts/catgirl-release.ts repository)/releases" apps/server/dist
           refuse() {
             if grep -rqF "$1" "${@:2}"; then
@@ -297,7 +298,8 @@ jobs:
           count() { { grep -rl --exclude='*.map' "$@" || true; } | wc -l | tr -d ' '; }
           [[ "$(count "T3 Connect" apps/server/dist)" == "0" ]]
           [[ "$(count "Catgirl Code" apps/server/dist/client/assets)" != "0" ]]
-          grep -rq "TELEMETRY_ON_BY_DEFAULT = false" apps/server/dist
+          # The bundler inlines this constant; the source maps keep its declaration.
+          grep -rqE "TELEMETRY_ON_BY_DEFAULT(: boolean)? = false" apps/server/dist
           # The server it gives a machine comes from the fork's releases, never from T3 Code's.
           grep -rqF "$(node scripts/catgirl-release.ts repository)/releases" apps/desktop/dist-electron
           if grep -rqF "pingdotgg/t3code/releases" apps/desktop/dist-electron apps/server/dist --include='*.cjs' --include='*.mjs' --exclude-dir=client; then
@@ -459,7 +461,8 @@ jobs:
           count() { { grep -rl --exclude='*.map' "$@" || true; } | wc -l | tr -d ' '; }
           [[ "$(count "T3 Connect" apps/server/dist)" == "0" ]]
           [[ "$(count "Catgirl Code" apps/server/dist/client/assets)" != "0" ]]
-          grep -rq "TELEMETRY_ON_BY_DEFAULT = false" apps/server/dist
+          # The bundler inlines this constant; the source maps keep its declaration.
+          grep -rqE "TELEMETRY_ON_BY_DEFAULT(: boolean)? = false" apps/server/dist
           grep -rqF "$(node scripts/catgirl-release.ts repository)/releases" apps/desktop/dist-electron
           if grep -rqF "pingdotgg/t3code/releases" apps/desktop/dist-electron apps/server/dist --include='*.cjs' --include='*.mjs' --exclude-dir=client; then
             echo "::error::the build still names T3 Code's releases"
@@ -679,7 +682,8 @@ jobs:
           count() { { grep -rl --exclude='*.map' "$@" || true; } | wc -l | tr -d ' '; }
           [[ "$(count "T3 Connect" apps/server/dist)" == "0" ]]
           [[ "$(count "Catgirl Code" apps/server/dist/client/assets)" != "0" ]]
-          grep -rq "TELEMETRY_ON_BY_DEFAULT = false" apps/server/dist
+          # The bundler inlines this constant; the source maps keep its declaration.
+          grep -rqE "TELEMETRY_ON_BY_DEFAULT(: boolean)? = false" apps/server/dist
           grep -rqF "$(node scripts/catgirl-release.ts repository)/releases" apps/desktop/dist-electron
           if grep -rqF "pingdotgg/t3code/releases" apps/desktop/dist-electron apps/server/dist --include='*.cjs' --include='*.mjs' --exclude-dir=client; then
             echo "::error::the build still names T3 Code's releases"
