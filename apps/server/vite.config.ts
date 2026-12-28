@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
-import { catgirlBrandingPlugin } from "../../scripts/lib/catgirl-branding.ts";
+import { catgirlBrandingPlugin, renameProduct } from "../../scripts/lib/catgirl-branding.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version.ts";
 import rootPackageJson from "../../package.json" with { type: "json" };
@@ -28,7 +28,11 @@ const serverAssets = Object.fromEntries(
     .sort()
     .map((file) => [
       file.replaceAll("\\", "/"),
-      NodeFS.readFileSync(NodePath.join(sourceDir, file), "utf8"),
+      // Catgirl Code: the assets skip the bundle's branding plugin, so they are renamed here.
+      renameProduct(
+        NodeFS.readFileSync(NodePath.join(sourceDir, file), "utf8"),
+        NodePath.join(sourceDir, file),
+      ),
     ]),
 );
 
