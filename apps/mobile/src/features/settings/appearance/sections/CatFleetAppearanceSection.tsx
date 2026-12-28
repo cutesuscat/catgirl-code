@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Catgirl Code feature, English only: upstream's catalogs stay untouched */
 import { useAtomValue } from "@effect/atom-react";
 import { MAX_SIDEBAR_CAT_FLEET_LIMIT } from "@t3tools/contracts/settings";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { View } from "react-native";
 
 import { ListRowLayout } from "../../../../components/ui/ListRowLayout";

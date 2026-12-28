@@ -2,7 +2,7 @@ import type {
   DesktopSshEnvironmentBootstrap,
   DesktopSshEnvironmentEnsureOptions,
   DesktopSshEnvironmentTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as NetService from "@t3tools/shared/Net";
@@ -19,8 +19,9 @@ import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as SshAuth from "./auth.ts";
 import {
@@ -56,6 +57,7 @@ import {
   REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS,
   REMOTE_LAUNCH_BASE_TIMEOUT_MS,
   REMOTE_LAUNCH_TIMEOUT_MS,
+  REMOTE_MIGRATION_GRACE_MS,
   remoteLoginShellArgs,
   type RemoteT3RunnerOptions,
   validLauncherId,
@@ -154,6 +156,11 @@ export interface SshEnvironmentManagerShape {
   ) => Effect.Effect<void, SshEnvironmentEffectError, SshEnvironmentEffectContext>;
   /** Closes every tunnel, as the manager's scope finalizer does. */
   readonly closeAllTunnels: Effect.Effect<void>;
+  /**
+   * After a system sleep, an open tunnel's ssh may hold a dead connection it has not noticed
+   * yet. Until each open tunnel answers a probe again, one that does not is replaced.
+   */
+  readonly markTunnelsUnverified: Effect.Effect<void>;
 }
 
 function normalizeSshErrorMessage(stderr: string, fallbackMessage: string): string {
@@ -168,7 +175,11 @@ export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemo
     runner?: RemoteT3RunnerOptions,
     launcherId?: string | null,
   ): Effect.fn.Return<
-    { readonly remotePort: number; readonly remoteServerKind: "external" | "managed" | null },
+    {
+      readonly remotePort: number;
+      readonly remoteHost: "127.0.0.1" | "::1";
+      readonly remoteServerKind: "external" | "managed" | null;
+    },
     SshCommandError | SshInvalidTargetError | SshLaunchError,
     ChildProcessSpawner.ChildProcessSpawner | Digest.Digest | FileSystem.FileSystem | Path.Path
   > {
@@ -183,9 +194,10 @@ export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemo
     const result = yield* runSshCommand(target, {
       remoteCommandArgs: remoteLoginShellArgs(launchArgs),
       stdin: buildRemoteLaunchScript(runner),
+      // The fixed archive budget must cover migration grace for the lock holder and our launch.
       timeoutMs: isNodeScriptRunner(runner)
         ? REMOTE_LAUNCH_TIMEOUT_MS
-        : REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS,
+        : REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS + 2 * REMOTE_MIGRATION_GRACE_MS,
       ...(input?.authSecret === undefined ? {} : { authSecret: input.authSecret }),
       ...(input?.batchMode === undefined ? {} : { batchMode: input.batchMode }),
       ...(input?.interactiveAuth === undefined ? {} : { interactiveAuth: input.interactiveAuth }),
@@ -221,6 +233,7 @@ export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemo
     });
     return {
       remotePort: parsed.remotePort,
+      remoteHost: parsed.remoteHost ?? "127.0.0.1",
       remoteServerKind: parsed.serverKind ?? null,
     };
   },
@@ -398,8 +411,16 @@ export const resolveLoopbackSshHttpBaseUrl = Effect.fn("ssh/tunnel.resolveLoopba
   },
 );
 
-const reserveLocalTunnelPort = Effect.fn("ssh/tunnel.reserveLocalTunnelPort")(function* () {
+const reserveLocalTunnelPort = Effect.fn("ssh/tunnel.reserveLocalTunnelPort")(function* (
+  preferred?: number,
+) {
   const net = yield* NetService.NetService;
+  if (
+    preferred !== undefined &&
+    (yield* net.canListenOnHost(preferred, "127.0.0.1").pipe(Effect.orElseSucceed(() => false)))
+  ) {
+    return preferred;
+  }
   return yield* net.reserveLoopbackPort();
 });
 
@@ -430,6 +451,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
   readonly key: string;
   readonly resolvedTarget: DesktopSshEnvironmentTarget;
   readonly remotePort: number;
+  readonly remoteHost: "127.0.0.1" | "::1";
   readonly localPort: number;
   readonly httpBaseUrl: string;
   readonly wsBaseUrl: string;
@@ -468,6 +490,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
         }),
     ),
   );
+  const remoteForwardTarget = `${input.remoteHost === "::1" ? "[::1]" : input.remoteHost}:${input.remotePort}`;
   const directArgs = [
     ...baseSshArgs(input.resolvedTarget, {
       batchMode: input.authOptions.batchMode ?? "no",
@@ -487,13 +510,13 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
     "-n",
     "-N",
     "-L",
-    `${input.localPort}:127.0.0.1:${input.remotePort}`,
+    `${input.localPort}:${remoteForwardTarget}`,
     "--",
     hostSpec,
   ];
   const { controlPath, scope } = input;
   // The master's own GatewayPorts would otherwise decide the bind address.
-  const controlMasterForward = `127.0.0.1:${input.localPort}:127.0.0.1:${input.remotePort}`;
+  const controlMasterForward = `127.0.0.1:${input.localPort}:${remoteForwardTarget}`;
   const { args, stdin } =
     controlPath === null
       ? { args: directArgs, stdin: { stream: Stream.empty, endOnDone: true } }
@@ -706,15 +729,13 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
         });
       }),
     ),
-    Effect.onExit((exit) =>
-      Exit.isSuccess(exit)
-        ? Effect.void
-        : child
-            .kill({
-              killSignal: "SIGTERM",
-              forceKillAfter: TUNNEL_SHUTDOWN_TIMEOUT_MS,
-            })
-            .pipe(Effect.ignore),
+    Effect.onError(() =>
+      child
+        .kill({
+          killSignal: "SIGTERM",
+          forceKillAfter: TUNNEL_SHUTDOWN_TIMEOUT_MS,
+        })
+        .pipe(Effect.ignore),
     ),
   );
   return tunnelEntry;
@@ -725,6 +746,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
 ): Effect.fn.Return<SshEnvironmentManagerShape, never, Scope.Scope> {
   const managerScope = yield* Scope.Scope;
   const tunnels = new Map<string, SshTunnelEntry>();
+  const preferredPorts = new Map<string, number>();
   const tunnelClaims = new Map<string, SshTunnelEntry>();
   const pendingClaims = new Map<SshTunnelEntry, { claims: Set<string>; retained: boolean }>();
   const targetLocks = yield* KeyedLock.make<string>();
@@ -770,6 +792,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
     pendingClaims.delete(entry);
     if (!pending.retained && tunnels.get(entry.key) === entry) {
       // An alias can move during onboarding. Close this forward without dialing the alias again.
+      // Keep the preferred local port so a later rebuild reuses it and stored loopback URLs stay valid.
       tunnels.delete(entry.key);
       yield* closeTunnelEntry(entry);
     }
@@ -795,6 +818,11 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
   );
 
   yield* Scope.addFinalizer(managerScope, closeAllTunnels);
+
+  const unverifiedTunnels = new WeakSet<SshTunnelEntry>();
+  const markTunnelsUnverified = Effect.sync(() => {
+    for (const entry of tunnels.values()) unverifiedTunnels.add(entry);
+  });
 
   const promptForPassword = Effect.fn("ssh/tunnel.promptForPassword")(function* (
     target: DesktopSshEnvironmentTarget,
@@ -935,7 +963,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
       remotePort,
       remoteServerKind: remoteLaunch.remoteServerKind,
     });
-    const localPort = yield* reserveLocalTunnelPort();
+    const localPort = yield* reserveLocalTunnelPort(preferredPorts.get(input.key));
     const httpBaseUrl = `http://127.0.0.1:${localPort}/`;
     const wsBaseUrl = `ws://127.0.0.1:${localPort}/`;
     yield* Effect.logDebug("ssh.environment.localPort.reserved", {
@@ -954,6 +982,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
             key: input.key,
             resolvedTarget: input.resolvedTarget,
             remotePort,
+            remoteHost: remoteLaunch.remoteHost,
             localPort,
             httpBaseUrl,
             wsBaseUrl,
@@ -974,12 +1003,9 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
           ),
         );
       },
-    }).pipe(
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit) ? Effect.void : Scope.close(entryScope, Exit.void).pipe(Effect.ignore),
-      ),
-    );
+    }).pipe(Effect.onError(() => Scope.close(entryScope, Exit.void).pipe(Effect.ignore)));
     tunnels.set(input.key, tunnelEntry);
+    preferredPorts.set(input.key, localPort);
     const spawnerService = yield* ChildProcessSpawner.ChildProcessSpawner;
     const digestService = yield* Digest.Digest;
     const fileSystemService = yield* FileSystem.FileSystem;
@@ -1097,6 +1123,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         Exit.isFailure(readinessExit) &&
         !answered &&
         sshRunning &&
+        !unverifiedTunnels.has(entry) &&
         (yield* (yield* NetService.NetService).hasListenerOnHost(entry.localPort, "127.0.0.1"));
       if (keepSlowForward) {
         yield* Effect.logWarning("ssh.environment.tunnel.existing.slow", {
@@ -1108,6 +1135,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         return entry;
       }
       if (Exit.isSuccess(readinessExit)) {
+        unverifiedTunnels.delete(entry);
         yield* Effect.logDebug("ssh.environment.tunnel.reused", {
           ...sshTargetLogFields(resolvedTarget),
           key,
@@ -1259,6 +1287,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
             yield* closeTunnelEntry(entry);
           }).pipe(Effect.uninterruptible);
         }
+        preferredPorts.delete(key);
         const launcherId = yield* resolveLauncherId;
         yield* runWithSshAuth({
           key,
@@ -1278,6 +1307,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
     finishTunnelClaim,
     disconnectEnvironment,
     closeAllTunnels,
+    markTunnelsUnverified,
   });
 });
 

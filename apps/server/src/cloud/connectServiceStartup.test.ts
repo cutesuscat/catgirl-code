@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - Test documents are dated around a fixed clock.
+// oxlint-disable effecttsgo/global-date -- Test documents are dated around a fixed clock.
 import {
   signConnectDocumentForTests,
   TEST_CONNECT_SEEDS,

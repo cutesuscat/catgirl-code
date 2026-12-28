@@ -1,16 +1,19 @@
-// @effect-diagnostics nodeBuiltinImport:off - the test runs a real TLS h2 server to see which protocol fetch negotiates.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- readTlsClientCertificate reads real files synchronously, before any Effect runtime.
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A real TLS server must request and read the client certificate.
 import * as NodeHttps from "node:https";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Builds the temporary certificate paths the synchronous reader takes.
 import * as NodePath from "node:path";
 import * as NodeTls from "node:tls";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Undici from "undici";
-import { afterAll, afterEach, beforeAll, describe, expect } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, describe, expect, vi } from "vite-plus/test";
 
 import {
   builtinFetchUsesHttp2,
@@ -18,6 +21,7 @@ import {
   installHttp1FetchDispatcher,
   presentTlsClientCertificate,
   readTlsClientCertificate,
+  trustSystemCertificates,
 } from "./outboundHttp.ts";
 
 // Non-secret, self-signed 127.0.0.1 certificate, valid until 2126; ALPN h2 requires TLS.
@@ -159,6 +163,62 @@ describe("presentTlsClientCertificate", () => {
     ).toBe(false);
     expect(Undici.getGlobalDispatcher()).toBeInstanceOf(Undici.EnvHttpProxyAgent);
   });
+});
+
+describe("trustSystemCertificates", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("preserves OpenSSL trust when only extra certificates are enumerable", () => {
+    trustSystemCertificates({
+      getCACertificates: (type) =>
+        type === "system" ? [TEST_CERT] : [NodeTls.rootCertificates[0]!],
+      setDefaultCACertificates: () => expect.unreachable("OpenSSL roots cannot be replaced"),
+    });
+  });
+
+  it("skips an expired system CA", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2127, 0, 1) });
+    try {
+      trustSystemCertificates({
+        getCACertificates: (type) => {
+          if (type === "system") return [TEST_CERT];
+          return type === "default" ? [NodeTls.rootCertificates[0]!] : [];
+        },
+        setDefaultCACertificates: () => expect.unreachable("The only new CA has expired"),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.effect.each([
+    { path: "Node TLS", fallback: false },
+    { path: "the HTTP/1.1 proxy dispatcher", fallback: true },
+  ])("trusts a system-only CA via $path", ({ fallback }) =>
+    Effect.gen(function* () {
+      const previous = NodeTls.getCACertificates("default");
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeTls.setDefaultCACertificates(previous)),
+      );
+      NodeTls.setDefaultCACertificates(defaultCaCertificates);
+      vi.stubEnv("no_proxy", "127.0.0.1");
+      Undici.setGlobalDispatcher(new Undici.EnvHttpProxyAgent());
+      expect(yield* Effect.flip(versionViaBuiltinFetch())).toMatchObject({
+        reason: {
+          _tag: "TransportError",
+          cause: { cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } },
+        },
+      });
+      trustSystemCertificates({
+        getCACertificates: (type) =>
+          type === "system" ? [TEST_CERT] : NodeTls.getCACertificates(type),
+        setDefaultCACertificates: fallback ? undefined : NodeTls.setDefaultCACertificates,
+      });
+      const version = yield* versionViaBuiltinFetch();
+      expect(Undici.getGlobalDispatcher()).toBeInstanceOf(Undici.EnvHttpProxyAgent);
+      if (fallback) expect(version).toBe("1.1");
+    }).pipe(Effect.scoped),
+  );
 });
 
 describe("ignoreMacosTypeOfServiceEinval", () => {

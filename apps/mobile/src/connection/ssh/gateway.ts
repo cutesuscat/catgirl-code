@@ -9,14 +9,17 @@ import {
   sshTargetKey,
 } from "@t3tools/client-runtime/connection";
 import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
+import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { ClientCapabilities } from "@t3tools/client-runtime/platform";
 import {
   type AuthClientPresentationMetadata,
   AuthStandardClientScopes,
+} from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
   type DesktopSshEnvironmentBootstrap,
   type DesktopSshEnvironmentTarget,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { CATGIRL_VERSION } from "@t3tools/shared/catgirlRelease";
 import { waitForHttpReady } from "@t3tools/shared/httpReadiness";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -32,9 +35,9 @@ import {
   targetConnectionKey,
 } from "@t3tools/ssh/remoteScripts";
 import * as Effect from "effect/Effect";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
-import { type SshNative, sshErrorCode, sshFailureMessage } from "./native";
+import { SSH_AUTH_FAILURE, SSH_NO_KEY_FAILURE, type SshNative, sshErrorCode } from "./native";
 import { parseSshConfig, resolveSshHost } from "./sshConfig";
 
 /** The server a host is given when it has none running yet: this fork's release, as on the desktop. */
@@ -346,13 +349,13 @@ function nativeError(cause: unknown) {
     case "ERR_SSH_AUTH":
       return new ConnectionBlockedError({
         reason: "authentication",
-        detail: sshFailureMessage(cause),
+        ...translatableDetail(...SSH_AUTH_FAILURE),
         hop: "tunnel",
       });
     case "ERR_SSH_NO_KEY":
       return new ConnectionBlockedError({
         reason: "configuration",
-        detail: sshFailureMessage(cause),
+        ...translatableDetail(...SSH_NO_KEY_FAILURE),
         hop: "device",
       });
     case "ERR_SSH_UNREACHABLE":

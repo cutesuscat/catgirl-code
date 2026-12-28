@@ -1,9 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Reads the bundled pets from disk, as the packaged app does.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads the bundled pets from disk, as the packaged app does.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import { BUILT_IN_CAT_PET_IDS } from "@t3tools/contracts";
+import { BUILT_IN_CAT_PET_IDS } from "@t3tools/contracts/catPet";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

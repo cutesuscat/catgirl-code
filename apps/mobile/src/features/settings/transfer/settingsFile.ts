@@ -4,7 +4,7 @@ import {
   SshConnectionRegistration,
 } from "@t3tools/client-runtime/connection";
 import { ConnectionCatalogDocument } from "@t3tools/client-runtime/platform";
-import { ConnectServiceSettings } from "@t3tools/contracts";
+import { ConnectServiceSettings } from "@t3tools/contracts/connectService";
 import { DpopPublicJwk } from "@t3tools/shared/dpopCommon";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
@@ -31,8 +31,10 @@ export const PREFERENCE_LABELS = {
   pullRequestHideTestFiles: "Hide test files in pull requests",
   pullRequestHideViewedFiles: "Hide viewed files in pull requests",
   pullRequestActivityVisibility: "Pull request activity shown",
+  pullRequestNewestFirst: "Newest pull request activity first",
   pullRequestMergeMethod: "Pull request merge method",
   liveActivitiesEnabled: "Live activities",
+  notificationsOnlyWhenNeeded: "Notify only when a thread needs you",
   themeId: "Theme",
   lightThemeId: "Light theme",
   darkThemeId: "Dark theme",
@@ -45,24 +47,39 @@ export const PREFERENCE_LABELS = {
   markdownFontSize: "Message text size",
   codeFontSize: "Code text size",
   codeWordBreak: "Code line wrapping",
+  usageLimitsShowUsed: "Show usage consumed",
   mathRenderingEnabled: "Math rendering",
   crashReportsEnabled: "Crash reports",
   connectionTracesEnabled: "Connection traces",
   connectOnboardingOptOutAccounts: null,
   collapsedProjectGroups: null,
-  dismissedDatabaseStorageNotices: null,
   connectDevicesSeenThrough: null,
   hostPressureDismissals: null,
+  dismissedStoreUpdate: null,
+  openedWrapped2026: null,
+  reviewPrompt: null,
+  labsWarningAccepted: null,
   composerEnterBehavior: "Return key in the composer",
   followUpBehavior: "Follow-up behavior",
   stayConnected: "Stay connected in the background",
+  reviewDefaultSection: null,
+  streamingHapticsEnabled: "Streaming haptics",
+  resizeImageAttachments: "Resize image attachments",
   language: "Language",
   microphones: "Microphone order",
+  dictationEnabled: "Dictation",
+  rawAudioEnabled: "Raw audio",
+  readAloud: "Read aloud",
   projectGroupingEnabled: "Project grouping",
   projectGroupingMode: "Project grouping mode",
   toolCallVisibility: "Tool call visibility",
+  openThreadsAtLastUserMessage: "Open threads at your last message",
+  threadSwipes: "Thread swipe actions",
   threadRowLayout: "Thread row layout",
+  threadRowLayoutSetAt: null,
+  sidebarThreadGroupTint: "Group color background",
   workingShelfEnabled: "Working shelf",
+  boringSidebarEnabled: "Boring sidebar (group by project)",
   catFleetEnabled: "Cat planets",
   catFleetLimit: "How many cat planets",
   workflowQuestionKind: null,
@@ -72,6 +89,8 @@ export const PREFERENCE_LABELS = {
   threadListSettledShelfExpanded: null,
   threadListSnoozedShelfExpanded: null,
   threadListWorkingShelfExpanded: null,
+  threadListCollapsedProjectFolders: null,
+  threadListToggledGroups: null,
   threadListFilters: null,
   threadSearchHistory: null,
   pullRequestListFilters: null,
@@ -188,6 +207,7 @@ function machinesDocument(machines: ReadonlyArray<SavedMachine>): ConnectionCata
           .map((machine) => machine.registration.target.environmentId),
       ),
     ],
+    pinnedEnvironmentIds: [],
   };
 }
 

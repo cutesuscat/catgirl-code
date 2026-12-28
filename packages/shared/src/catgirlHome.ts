@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Runs before any Effect runtime, in the server and the desktop app.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs before any Effect runtime, in the server and the desktop app.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

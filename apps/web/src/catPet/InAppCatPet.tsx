@@ -1,4 +1,4 @@
-import type { CatPetStatus, CatPetThread } from "@t3tools/contracts";
+import type { CatPetStatus, CatPetThread } from "@t3tools/contracts/catPet";
 import {
   CAT_PET_DONE_LOOPS,
   CAT_PET_LIST_MAX,

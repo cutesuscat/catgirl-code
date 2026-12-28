@@ -1,4 +1,4 @@
-import type { CatPetSnapshot, CatPetThread, CatPetThreadKind } from "@t3tools/contracts";
+import type { CatPetSnapshot, CatPetThread, CatPetThreadKind } from "@t3tools/contracts/catPet";
 
 import { catFleetActivity, summarizeCatFleet } from "./catFleet.ts";
 

@@ -2,7 +2,7 @@
 // Catgirl Code: the phone's Agent feedback choices for a machine that lets you pick who gets
 // reports. One list, so a choice sets the recipient and when agents report together.
 import { T3_TEAM_LABEL } from "@t3tools/client-runtime/catgirl-feedback";
-import type { ServerSettings } from "@t3tools/contracts";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { T3_CODE } from "@t3tools/shared/agentFeedbackRecipient";
 
 type FeedbackSetting = ServerSettings["agentFeedback"];

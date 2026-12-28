@@ -1,8 +1,7 @@
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { AsyncResult } from "effect/reactivity";
-import { msg, part, plural } from "gt-react-native";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { getMessages, msg, part, plural, type M } from "gt-react-native";
 
-import { m } from "../i18n/messages";
 import { DEFAULT_STAY_CONNECTED_MODE } from "../lib/stayConnected";
 import { appAtomRegistry } from "../state/atom-registry";
 import { mobilePreferencesAtom } from "../state/preferences";
@@ -17,7 +16,7 @@ export const STAY_CONNECTED_CHANNEL_NAME = msg({
 })`Staying connected`;
 
 /** "Connected to N machines", for the stay-connected notification. */
-export function stayConnectedText(connected: number): string {
+export function stayConnectedText(connected: number, m: M): string {
   return m(
     msg({ context: "Android notification while the app keeps its connections open" })`${plural(
       { count: connected },
@@ -36,8 +35,10 @@ export function stayConnectedText(connected: number): string {
  */
 export function installStayConnected(): () => void {
   let lastPushed = "";
-  const push = () => {
+  const push = async () => {
     if (!stayConnectedAvailable) return;
+    // Read the state after the messages load, so the last push always sends the newest state.
+    const m = await getMessages();
     const preferences = appAtomRegistry.get(mobilePreferencesAtom);
     const mode = AsyncResult.isSuccess(preferences)
       ? (preferences.value.stayConnected ?? DEFAULT_STAY_CONNECTED_MODE)
@@ -54,7 +55,7 @@ export function installStayConnected(): () => void {
     const texts = {
       channel: m(STAY_CONNECTED_CHANNEL_NAME),
       title: m(STAY_CONNECTED_CHANNEL_NAME),
-      text: stayConnectedText(connected),
+      text: stayConnectedText(connected, m),
       disconnect: m(
         msg({ context: "Android notification action: close every connection now" })`Disconnect`,
       ),
@@ -65,11 +66,12 @@ export function installStayConnected(): () => void {
     configureStayConnected(mode, enabled.size, working, texts);
   };
 
+  const schedule = () => void push();
   const unsubscribers = [
-    appAtomRegistry.subscribe(environmentThreadShells.quietThreadShellsAtom, push),
-    appAtomRegistry.subscribe(mobilePreferencesAtom, push),
-    appAtomRegistry.subscribe(environmentCatalog.catalogValueAtom, push),
-    appAtomRegistry.subscribe(connectedEnvironmentIdsAtom, push, { immediate: true }),
+    appAtomRegistry.subscribe(environmentThreadShells.quietThreadShellsAtom, schedule),
+    appAtomRegistry.subscribe(mobilePreferencesAtom, schedule),
+    appAtomRegistry.subscribe(environmentCatalog.catalogValueAtom, schedule),
+    appAtomRegistry.subscribe(connectedEnvironmentIdsAtom, schedule, { immediate: true }),
   ];
   return () => {
     for (const unsubscribe of unsubscribers) unsubscribe();

@@ -1,4 +1,5 @@
-import type { EnvironmentId, ServerObservability } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerObservability } from "@t3tools/contracts/server";
 
 import { useServerConfigs } from "./entities";
 

@@ -1,7 +1,11 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Catgirl Connect version 2, English only: upstream's catalogs stay untouched */
-import type { ConnectServiceChange, ConnectServiceSettings } from "@t3tools/contracts";
+import type {
+  ConnectServiceChange,
+  ConnectServiceSettings,
+} from "@t3tools/contracts/connectService";
 import {
   CONNECT_DIAGNOSTICS_KINDS,
+  CONNECT_DIAGNOSTICS_LABELS,
   connectDiagnosticsOffers,
   connectKeyFingerprint,
   connectServiceName,
@@ -9,7 +13,6 @@ import {
   sameConnectFingerprint,
 } from "@t3tools/shared/connectDocument";
 import {
-  CONNECT_DIAGNOSTICS_LABELS,
   connectChangeText,
   connectKeyChangeText,
   connectRefreshProblemText,

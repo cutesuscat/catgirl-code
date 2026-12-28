@@ -1,7 +1,7 @@
-// @effect-diagnostics globalDate:off - Test documents are dated, and checked against fixed clocks.
+// oxlint-disable effecttsgo/global-date -- Test documents are dated, and checked against fixed clocks.
 import { ed25519 } from "@noble/curves/ed25519";
 import { hexToBytes } from "@noble/hashes/utils";
-import type { ConnectServiceTrust } from "@t3tools/contracts";
+import type { ConnectServiceTrust } from "@t3tools/contracts/connectService";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";

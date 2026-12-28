@@ -1,4 +1,4 @@
-// @effect-diagnostics anyUnknownInErrorContext:off layerMergeAllWithDependencies:off - Alchemy provider helpers expose framework-owned any requirements.
+// oxlint-disable effecttsgo/layer-merge-all-with-dependencies -- Alchemy provider helpers expose framework-owned any requirements.
 import * as Alchemy from "alchemy";
 import { localState } from "alchemy/State";
 import * as Axiom from "@alchemy.run/axiom";

@@ -1,4 +1,4 @@
-import { CONNECT_SERVICE_DISCOVERY_PATH } from "@t3tools/contracts";
+import { CONNECT_SERVICE_DISCOVERY_PATH } from "@t3tools/contracts/connectService";
 import {
   connectServiceDiscoveryDocument,
   validateConnectServiceValues,

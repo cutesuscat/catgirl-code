@@ -1,4 +1,4 @@
-import { BUILT_IN_CAT_PET_IDS, type CatPetListEntry } from "@t3tools/contracts";
+import { BUILT_IN_CAT_PET_IDS, type CatPetListEntry } from "@t3tools/contracts/catPet";
 import { parseCatPetManifest, type CatPetSpec } from "@t3tools/shared/catPetSprite";
 import { useEffect, useState } from "react";
 

@@ -1,7 +1,7 @@
 // Test helper only: signs a Connect document as a relay would, with a TEST-ONLY seed.
 import { ed25519 } from "@noble/curves/ed25519";
 import { hexToBytes } from "@noble/hashes/utils";
-import type { ConnectDocumentEnvelope } from "@t3tools/contracts";
+import type { ConnectDocumentEnvelope } from "@t3tools/contracts/connectService";
 import * as Base64Url from "effect/encoding/Base64Url";
 
 /** The coordinator's test vector seeds (32 x 0x01 and 32 x 0x02). Never use them for real. */

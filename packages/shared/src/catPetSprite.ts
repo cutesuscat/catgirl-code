@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Formats a reset time for the pet's tooltip, which runs outside any Effect runtime.
+// oxlint-disable effecttsgo/global-date -- Formats a reset time for the pet's tooltip, which runs outside any Effect runtime.
 /**
  * Desktop pet sprites: reads our `pet.json` (a Codex pet with a `catgirl` block) and plain Codex
  * pets, resolves the mood to draw, and steps frames with timers only (no animation loop).

@@ -1,40 +1,10 @@
 // Catgirl Connect version 2, English only: upstream's catalogs stay untouched.
 import type {
-  ConnectDiagnosticsKind,
   ConnectRefreshProblem,
   ConnectServiceChange,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/connectService";
 
-import type { ConnectDocumentProblem } from "./connectDocument.ts";
-
-export function connectDocumentProblemText(problem: ConnectDocumentProblem | "missing"): string {
-  switch (problem) {
-    case "bad-signature":
-      return "This service's signed document failed its signature check. Nothing was saved.";
-    case "fingerprint-mismatch":
-      return "This service's identity does not match the fingerprint in the setup link. Nothing was saved.";
-    case "relay-mismatch":
-      return "This service's signed document is for a different address. Nothing was saved.";
-    case "expired":
-      return "This service's signed document has expired. Ask its operator to renew it.";
-    case "not-yet-valid":
-    case "lifetime":
-      return "This service's signed document has dates this app cannot accept. Check this device's clock.";
-    case "missing":
-      return "This service no longer publishes its signed document. Remove it and add it again to use it without one.";
-    case "malformed":
-    case "unsupported-version":
-      return "This app cannot read this service's signed document.";
-  }
-}
-
-export const CONNECT_DIAGNOSTICS_LABELS: Readonly<
-  Record<ConnectDiagnosticsKind, { readonly noun: string; readonly verb: (name: string) => string }>
-> = {
-  analytics: { noun: "Usage data", verb: (name) => `Send usage data to ${name}` },
-  crashReports: { noun: "Crash reports", verb: (name) => `Send crash reports to ${name}` },
-  traces: { noun: "Connection traces", verb: (name) => `Send connection traces to ${name}` },
-};
+import { CONNECT_DIAGNOSTICS_LABELS } from "./connectDocument.ts";
 
 export function connectRefreshProblemText(problem: ConnectRefreshProblem): string {
   switch (problem) {

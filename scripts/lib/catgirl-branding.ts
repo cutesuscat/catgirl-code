@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Build plugin, runs before any Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Build plugin, runs before any Effect runtime.
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 

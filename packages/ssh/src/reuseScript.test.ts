@@ -1,11 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off - Runs the generated reuse check in a real shell.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs the generated reuse check in a real shell.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
-import { DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE } from "@t3tools/contracts";
+import { DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE } from "@t3tools/contracts/desktopBootstrap";
 
 import {
   buildRemoteReuseScript,

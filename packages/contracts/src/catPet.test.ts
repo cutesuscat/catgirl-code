@@ -7,11 +7,10 @@ import {
   CatPetSnapshot,
   DEFAULT_CAT_PET_SETTINGS,
 } from "./catPet.ts";
-import { ClientSettingsPatch, ClientSettingsSchema, DEFAULT_CLIENT_SETTINGS } from "./settings.ts";
+import { ClientSettingsSchema, DEFAULT_CLIENT_SETTINGS } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeSync(ClientSettingsSchema);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
-const decodePatch = Schema.decodeSync(ClientSettingsPatch);
 const decodePetSettings = Schema.decodeUnknownSync(CatPetSettings);
 const decodeSnapshot = Schema.decodeUnknownSync(CatPetSnapshot);
 
@@ -45,9 +44,6 @@ describe("CatPetSettings", () => {
       ...DEFAULT_CAT_PET_SETTINGS,
       enabled: true,
       petId: "meowtase",
-    });
-    expect(decodePatch({ catPet: settings.catPet })).toEqual({
-      catPet: settings.catPet,
     });
   });
 

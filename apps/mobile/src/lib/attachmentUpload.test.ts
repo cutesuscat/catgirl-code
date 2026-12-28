@@ -1,4 +1,5 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { shouldRetryThreadOutboxDelivery } from "@t3tools/client-runtime/state/thread-outbox";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "@effect/vitest";
 import { beforeEach, vi } from "vite-plus/test";
@@ -6,6 +7,8 @@ import { beforeEach, vi } from "vite-plus/test";
 const mocks = vi.hoisted(() => ({
   canOperate: true,
   certificateTransfer: vi.fn(),
+  fileExists: true,
+  fileReadable: true,
   checkHttpOrigin: Symbol("check-http-origin"),
   documentUri: "file:///documents",
   createAssetUrl: vi.fn(),
@@ -84,7 +87,6 @@ vi.mock("../state/session", () => ({
 // Cuts the expo-crypto -> react-native import chain out of the test graph.
 vi.mock("./uuid", () => ({
   uuidv4: () => "uuid",
-  randomHex: () => "0000",
 }));
 
 vi.mock("./clientCertificates", () => ({
@@ -94,7 +96,9 @@ vi.mock("./clientCertificates", () => ({
 vi.mock("expo-file-system", () => ({
   File: class {
     readonly uri: string;
-    exists = true;
+    get exists() {
+      return mocks.fileExists;
+    }
     constructor(uri: string, name?: string) {
       this.uri = name ? `${uri}/${name}` : uri;
     }
@@ -113,6 +117,11 @@ vi.mock("expo-file-system", () => ({
     upload(url: string, options: unknown) {
       return mocks.upload(this.uri, url, options);
     }
+
+    open() {
+      if (!mocks.fileReadable) throw new Error("EACCES: permission denied");
+      return { close() {} };
+    }
   },
   Paths: {
     cache: "file:///cache",
@@ -120,6 +129,7 @@ vi.mock("expo-file-system", () => ({
       return { uri: mocks.documentUri };
     },
   },
+  FileMode: { ReadOnly: "r" },
   UploadType: { BINARY_CONTENT: 0 },
 }));
 
@@ -204,6 +214,8 @@ describe("prepareTurnAttachments", () => {
   beforeEach(() => {
     mocks.canOperate = true;
     mocks.certificateTransfer.mockReset().mockResolvedValue(null);
+    mocks.fileExists = true;
+    mocks.fileReadable = true;
     mocks.documentUri = "file:///documents";
     mocks.createAssetUrl.mockReset();
     mocks.createAssetUrl.mockImplementation((target: unknown) => target);
@@ -566,13 +578,36 @@ describe("prepareTurnAttachments", () => {
       }),
   );
 
-  it.effect("removes pending uploads when the native HTTP request fails", () =>
-    Effect.gen(function* () {
-      mocks.upload.mockResolvedValue({ status: 500, body: "failed", headers: {} });
+  it.effect.each([
+    { exists: true, readable: true, retry: true },
+    { exists: true, readable: false, retry: false },
+    { exists: false, readable: false, retry: false },
+  ])(
+    "retries a native transfer failure only while the local file is readable (exists: $exists, readable: $readable)",
+    ({ exists, readable, retry }) =>
+      Effect.gen(function* () {
+        mocks.fileExists = exists;
+        mocks.fileReadable = readable;
+        mocks.upload.mockRejectedValueOnce(new Error("Unable to upload a file: Connection reset"));
+        const failure = yield* Effect.flip(
+          prepare({ environmentId, attachments: [fileBackedImage], supportsImageUploads: true }),
+        );
+        expect(shouldRetryThreadOutboxDelivery(failure)).toBe(retry);
+        expect(removeCallsFor(MINTED_ID)).toBe(1);
+        expect(mocks.deleteFile).not.toHaveBeenCalled();
+      }),
+  );
 
-      expect(
-        (yield* Effect.flip(prepare({ environmentId, attachments: [file] }))).message,
-      ).toContain("Upload failed for 'report.pdf' (500).");
+  it.effect.each([
+    { status: 429, retry: true },
+    { status: 503, retry: true },
+    { status: 413, retry: false },
+  ])("cleans up the pending upload after HTTP $status (retry: $retry)", ({ status, retry }) =>
+    Effect.gen(function* () {
+      mocks.upload.mockResolvedValueOnce({ status, body: "failed", headers: {} });
+      const failure = yield* Effect.flip(prepare({ environmentId, attachments: [file] }));
+      expect(failure.message).toContain(`Upload failed for 'report.pdf' (${status}).`);
+      expect(shouldRetryThreadOutboxDelivery(failure)).toBe(retry);
       expect(removeCallsFor(MINTED_ID)).toBe(1);
       expect(mocks.runAtomCommand).not.toHaveBeenCalledWith(
         expect.anything(),

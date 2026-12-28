@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { CATGIRL_VERSION, catgirlVersion, upstreamVersionOf } from "@t3tools/shared/catgirlRelease";
 
 import { keepsRunningServer } from "../cli/sshHelper.ts";

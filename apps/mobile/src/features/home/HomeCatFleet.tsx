@@ -12,8 +12,8 @@ import {
 } from "@t3tools/client-runtime/state/cat-fleet";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {

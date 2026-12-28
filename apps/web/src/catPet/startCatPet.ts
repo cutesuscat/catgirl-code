@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off globalTimers:off -- A registry subscriber outside any Effect runtime; it throttles with a timer.
 import {
   EMPTY_CAT_PET_MEMORY,
   sameCatPetSnapshot,
@@ -11,11 +10,11 @@ import {
   type CatgirlPetBridge,
   type CatPetCommand,
   type CatPetSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/catPet";
 import type { AnyRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { AtomRegistry } from "effect/reactivity";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { openCommandPalette } from "../commandPaletteBus";
 import { useComposerDraftStore } from "../composerDraftStore";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - reads the committed catalogs and sources from disk.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads the committed catalogs and sources from disk.
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";
 

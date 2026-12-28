@@ -1,4 +1,6 @@
+import * as ClientState from "@t3tools/client-runtime/state/client-state";
 import { Connection } from "@t3tools/client-runtime/connection";
+import { ClientCapabilities } from "@t3tools/client-runtime/platform";
 import { ShellSnapshotLoader } from "@t3tools/client-runtime/state/shell";
 import { PullRequestDiffLoader } from "@t3tools/client-runtime/state/pull-requests";
 import {
@@ -7,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import { Platform } from "react-native";
 import * as Layer from "effect/Layer";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import type { FoundationHotModule } from "../lib/foundation-fast-refresh";
 import { hotSwappableAtomRuntime } from "../lib/hot-swappable-atom-runtime";
@@ -27,9 +29,26 @@ const layerSnapshotLoader = Layer.mergeAll(
   BoundedThreadSnapshotLoader.layer,
   ShellSnapshotLoader.layer,
   ThreadHistoryController.layer,
+  Layer.succeed(ClientCapabilities.TimelineHistoryGaps, true),
 );
 
+// The sessions' config subscription options; the server config state reuses that subscription.
+const serverConfigOptions = {
+  omitKeybindings: true,
+  sparseSettings: true,
+  usageLimitSources: true,
+  hostPressure: true,
+  usageLimitsCommand: true,
+  providerCatalogsOnDemand: true,
+  providerCatalogDigests: true,
+  providerStatusDeltas: true,
+  modelCapabilityProfiles: true,
+};
+
+const layerClientState = ClientState.layer();
+
 type ConnectionLayerSource =
+  | typeof layerClientState
   | typeof Connection.layer
   | typeof layerSnapshotLoader
   | typeof Runtime.layer
@@ -39,18 +58,12 @@ type ConnectionLayerSource =
   | typeof BackgroundPause.layer
   | typeof ConnectOrdering.layer;
 
-const layerProvidedClientConnection = layerSnapshotLoader.pipe(
+const layerProvidedClientConnection = layerClientState.pipe(
+  Layer.provideMerge(layerSnapshotLoader),
   Layer.provideMerge(
     Connection.layerWithOptions({
       routeOrder: Platform.OS === "android" ? "saved" : "responsive",
-      omitKeybindings: true,
-      usageLimitSources: true,
-      hostPressure: true,
-      usageLimitsCommand: true,
-      providerCatalogsOnDemand: true,
-      providerCatalogDigests: true,
-      providerStatusDeltas: true,
-      modelCapabilityProfiles: true,
+      ...serverConfigOptions,
       // Catgirl Code: pings every 25 s (relaxedPings) instead of upstream's 10 s pingInterval.
       relaxedPings: true,
     }),

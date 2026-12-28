@@ -2,14 +2,14 @@ import type * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import { RelayApi } from "@t3tools/contracts/relay";
 
 import * as RelayDb from "./db.ts";
+import * as MobileTelemetry from "./mobileTelemetry/MobileTelemetry.ts";
 
 /**
  * The self-hosting profile (`RELAY_PROFILE=self-host`, set by `scripts/self-host.ts`).
@@ -143,13 +143,8 @@ export const noTunnelZoneDns: Cloudflare.DNS.ReadWriteDnsClient = {
 };
 
 /** Without Axiom there is nowhere to forward the phone's legacy telemetry route. */
-export const layerMobileTelemetryOff = HttpApiBuilder.group(
-  RelayApi,
-  "mobileTelemetry",
-  (handlers) =>
-    Effect.succeed(
-      handlers.handleRaw("ingest", () =>
-        Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "not_configured" }, { status: 404 })),
-      ),
-    ),
-);
+export const layerMobileTelemetryOff = Layer.succeed(MobileTelemetry.MobileTelemetry, {
+  handle: Effect.fn("relay.mobile_telemetry.not_configured")(() =>
+    Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "not_configured" }, { status: 404 })),
+  ),
+});

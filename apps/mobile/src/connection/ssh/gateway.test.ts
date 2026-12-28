@@ -1,9 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  AuthStandardClientScopes,
-  type DesktopSshEnvironmentTarget,
-  EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import { CATGIRL_VERSION } from "@t3tools/shared/catgirlRelease";
 import { buildRemoteReuseScript, targetConnectionKey } from "@t3tools/ssh/remoteScripts";
 import * as Effect from "effect/Effect";

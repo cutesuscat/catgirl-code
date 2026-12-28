@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalFetchInEffect:off - A deploy command reads local files, runs the Alchemy CLI and checks the deployed instance over HTTPS.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch-in-effect -- A deploy command reads local files, runs the Alchemy CLI and checks the deployed instance over HTTPS.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";

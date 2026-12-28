@@ -1,6 +1,6 @@
 // Catgirl Code: who receives agent feedback. The server, the web app and the phone app all name the
 // recipient from here, so no surface tells an agent or the user one thing while another goes out.
-import type { AgentFeedbackMode, ServerSettings } from "@t3tools/contracts";
+import type { AgentFeedbackMode, ServerSettings } from "@t3tools/contracts/settings";
 
 import { CATGIRL_RELEASE_REPOSITORY } from "./catgirlRelease.ts";
 

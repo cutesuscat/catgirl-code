@@ -3,17 +3,13 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  type AgentFeedbackRecipient,
-  DEFAULT_SERVER_SETTINGS,
-  type ManagedPolicyDocument,
-  type OrchestrationV2Run,
-  ProviderInstanceId,
-  RunId,
-  type ServerProvider,
-  type ServerSettings,
-  ThreadId,
-} from "@t3tools/contracts";
+import { type AgentFeedbackRecipient } from "@t3tools/contracts/agentFeedback";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import { type OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
 import { CATGIRL_FEEDBACK_TITLE } from "@t3tools/shared/agentFeedbackRecipient";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -482,11 +478,12 @@ const sendThrough = (
             : Analytics.layer.pipe(Layer.provide(ManagedPolicy.layerTest(policy)));
     const queued = yield* Effect.gen(function* () {
       const service = yield* Analytics.AnalyticsService;
-      const queued = yield* service.record(
-        "agent.feedback",
-        { kind: "bug", subject: "general", userRequested: true },
-        { anonymous: true },
-      );
+      // Upstream's projection sends agent.feedback without the install ID.
+      const queued = yield* service.record("agent.feedback", {
+        kind: "bug",
+        subject: "general",
+        userRequested: true,
+      });
       yield* service.flush;
       return queued;
     }).pipe(

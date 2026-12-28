@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - A release helper the workflow runs before any build.
+// oxlint-disable effecttsgo/node-builtin-import -- A release helper the workflow runs before any build.
 
 // Catgirl Code's release helper: prints the version this source builds (plain, and as people see
 // it), the T3 Code release it is based on, refuses a tag or a repository that does not match the source, and writes the

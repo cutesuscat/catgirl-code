@@ -1,7 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { DEFAULT_SERVER_SETTINGS, type ManagedPolicyDocument } from "@t3tools/contracts";
+import { type ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { parsePersistedServerObservabilitySettings } from "@t3tools/shared/serverSettings";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -224,11 +225,12 @@ const run = (
     );
     const outcome = yield* Effect.gen(function* () {
       const analytics = yield* AnalyticsService.AnalyticsService;
-      let queued = yield* analytics.record("test.destination");
+      // Only listed events leave the machine (eventProjection.ts).
+      let queued = yield* analytics.record("feature.used", { feature: "test.destination" });
       yield* analytics.flush;
       if (later !== undefined) {
         later(env);
-        queued = yield* analytics.record("test.destination.later");
+        queued = yield* analytics.record("feature.used", { feature: "test.destination.later" });
         yield* analytics.flush;
       }
       // What the server tells clients must agree with what the service does.

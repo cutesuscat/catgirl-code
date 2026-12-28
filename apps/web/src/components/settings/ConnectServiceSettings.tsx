@@ -1,6 +1,6 @@
 import { useClerk } from "@clerk/react";
 import { runAtomCommand, settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { ConnectServiceSettings as SavedConnectService } from "@t3tools/contracts";
+import type { ConnectServiceSettings as SavedConnectService } from "@t3tools/contracts/connectService";
 import type {
   ConnectServiceCheck,
   ConnectServiceDraft,

@@ -1,7 +1,7 @@
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-import { connectDocumentProblemText } from "./connectDocumentCopy.ts";
+import { connectDocumentProblemText } from "./connectDocument.ts";
 import type {
   ConnectServiceCheck,
   ConnectServiceField,
@@ -18,7 +18,7 @@ const INVALID_FIELD_COPY: Readonly<Record<ConnectServiceField, string>> = {
 /** Why a Connect service could not be saved, in the order a person would fix it. */
 export function connectServiceCheckProblem(
   check: Exclude<ConnectServiceCheck, { readonly _tag: "Ready" }>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   switch (check._tag) {
     case "InvalidFields":
@@ -52,7 +52,7 @@ export function connectServiceCheckProblem(
 
 export function connectServiceSourceLabel(
   source: ConnectServiceSource,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   switch (source) {
     case "built-in":

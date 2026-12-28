@@ -1,4 +1,4 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { CATGIRL_RELEASE_REPOSITORY } from "@t3tools/shared/catgirlRelease";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 

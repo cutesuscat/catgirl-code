@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Catgirl Code feature, English only: upstream's catalogs stay untouched */
 import { T3_TEAM_LABEL } from "@t3tools/client-runtime/catgirl-feedback";
-import type { AgentFeedbackMode, AgentFeedbackRecipient } from "@t3tools/contracts";
+import type { AgentFeedbackRecipient } from "@t3tools/contracts/agentFeedback";
+import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 import { T3_CODE } from "@t3tools/shared/agentFeedbackRecipient";
 import type { ReactNode } from "react";
 

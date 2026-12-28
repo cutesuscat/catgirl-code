@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off -- The player takes plain timers; these tests drive them with fake ones.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- The player takes plain timers; these tests drive them with fake ones.
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {

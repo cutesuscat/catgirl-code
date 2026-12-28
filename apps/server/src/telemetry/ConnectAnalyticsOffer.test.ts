@@ -125,7 +125,7 @@ const run = (env: Record<string, string>, saved: SavedAnalytics, signedIn: boole
     );
     const queued = yield* Effect.gen(function* () {
       const analytics = yield* AnalyticsService.AnalyticsService;
-      const queued = yield* analytics.record("test.connect");
+      const queued = yield* analytics.record("feature.used", { feature: "test.connect" });
       yield* analytics.flush;
       return queued;
     }).pipe(

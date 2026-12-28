@@ -1,4 +1,4 @@
-import type { CatPetSnapshot, CatPetThread } from "@t3tools/contracts";
+import type { CatPetSnapshot, CatPetThread } from "@t3tools/contracts/catPet";
 import {
   CAT_PET_ICONS,
   CAT_PET_LIST_MAX,

@@ -1,5 +1,5 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { ConnectServiceSettings } from "@t3tools/contracts";
+import type { ConnectServiceSettings } from "@t3tools/contracts/connectService";
 import { type ConnectServiceCheck, resolveConnectService } from "@t3tools/shared/connectService";
 import {
   connectServiceCheckProblem,

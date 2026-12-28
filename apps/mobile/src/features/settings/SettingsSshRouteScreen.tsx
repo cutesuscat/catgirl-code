@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { useGT } from "gt-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { useGT, useMessages } from "gt-react-native";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -50,6 +50,7 @@ export function SettingsSshRouteScreen() {
 
 function SshSettings({ native }: { readonly native: SshNative }) {
   const gt = useGT();
+  const m = useMessages();
   const [key, setKey] = useState<SshPublicKey | null>(null);
   const [savedConfig, setSavedConfig] = useState("");
   const [config, setConfig] = useState("");
@@ -59,9 +60,13 @@ function SshSettings({ native }: { readonly native: SshNative }) {
 
   const run = async (kind: "key" | "config" | null, action: () => Promise<void>) => {
     setBusy(kind);
-    await action().catch((error: unknown) => Dialog.alert("SSH", sshFailureMessage(error)));
+    await action().catch((error: unknown) => Dialog.alert("SSH", sshFailureMessage(error, m)));
     setBusy(null);
   };
+
+  const alertLoadFailure = useEffectEvent((error: unknown) =>
+    Dialog.alert("SSH", sshFailureMessage(error, m)),
+  );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the key, config and host keys the native SSH module stores
   useEffect(() => {
@@ -74,7 +79,7 @@ function SshSettings({ native }: { readonly native: SshNative }) {
         setConfig(nextConfig);
         setKnownHosts(nextHosts);
       },
-      (error: unknown) => Dialog.alert("SSH", sshFailureMessage(error)),
+      (error: unknown) => alertLoadFailure(error),
     );
     return () => {
       live = false;

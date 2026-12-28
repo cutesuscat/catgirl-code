@@ -1,5 +1,5 @@
-import type { CatPetMotion, CatPetSnapshot, CatPetThread } from "@t3tools/contracts";
-export type { CatPetCommand, CatPetStatus } from "@t3tools/contracts";
+import type { CatPetMotion, CatPetSnapshot, CatPetThread } from "@t3tools/contracts/catPet";
+export type { CatPetCommand, CatPetStatus } from "@t3tools/contracts/catPet";
 import type { CatPetSpec, CatPetState } from "@t3tools/shared/catPetSprite";
 
 import type { CatPetCardPlacement } from "./catPetPosition.ts";

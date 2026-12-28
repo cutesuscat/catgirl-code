@@ -1,6 +1,6 @@
 import "~/index.css";
 
-import type { ConnectServiceSettings as SavedConnectService } from "@t3tools/contracts";
+import type { ConnectServiceSettings as SavedConnectService } from "@t3tools/contracts/connectService";
 import type { ConnectServiceCheck } from "@t3tools/shared/connectService";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";

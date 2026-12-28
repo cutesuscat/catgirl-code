@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs the shell check with ssh-keygen on real files.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs the shell check with ssh-keygen on real files.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -104,7 +104,7 @@ describe("the release key", () => {
 
 const hasSshKeygenY = (() => {
   const result = NodeChildProcess.spawnSync("ssh-keygen", ["-Y", "verify"], { encoding: "utf8" });
-  return result.error === undefined && !`${result.stderr}`.includes("option -- ");
+  return result.error === undefined && !result.stderr.includes("option -- ");
 })();
 
 describe.runIf(hasSshKeygenY)("the shell check", () => {

@@ -1,7 +1,10 @@
+import {
+  errorDisplayMessage,
+  resolveMarkedText,
+  type MarkedText,
+} from "@t3tools/client-runtime/errors";
 import { requireOptionalNativeModule } from "expo";
-import { msg } from "gt-react-native";
-
-import { m } from "../../i18n/messages";
+import { mSource, msg, type M } from "gt-react-native";
 
 export interface SshPublicKey {
   readonly line: string;
@@ -119,16 +122,26 @@ export function sshErrorCode(cause: unknown): string | null {
     : null;
 }
 
-/** What a person can act on, for the errors the native module names. */
-export function sshFailureMessage(cause: unknown): string {
+export const SSH_AUTH_FAILURE: MarkedText = [
+  msg`The host did not accept this device's SSH key. Add the key from Settings > SSH to its ${{ file: "authorized_keys" }}.`,
+];
+export const SSH_NO_KEY_FAILURE: MarkedText = [msg("Create an SSH key in Settings > SSH first.")];
+
+/** What a person can act on, for the errors the native module names; null for the others. */
+function sshFailureText(cause: unknown): MarkedText | null {
   switch (sshErrorCode(cause)) {
     case "ERR_SSH_AUTH":
-      return m(
-        msg`The host did not accept this device's SSH key. Add the key from Settings > SSH to its ${{ file: "authorized_keys" }}.`,
-      );
+      return SSH_AUTH_FAILURE;
     case "ERR_SSH_NO_KEY":
-      return m(msg("Create an SSH key in Settings > SSH first."));
+      return SSH_NO_KEY_FAILURE;
     default:
-      return cause instanceof Error ? cause.message : String(cause);
+      return null;
   }
+}
+
+/** Why an SSH action failed, in the language `resolve` gives. */
+export function sshFailureMessage(cause: unknown, resolve: M = mSource): string {
+  const text = sshFailureText(cause);
+  if (text !== null) return resolveMarkedText(text, resolve);
+  return errorDisplayMessage(cause, resolve) ?? String(cause);
 }

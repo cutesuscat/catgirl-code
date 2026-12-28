@@ -1,4 +1,4 @@
-import type { ConnectServiceSettings } from "@t3tools/contracts";
+import type { ConnectServiceSettings } from "@t3tools/contracts/connectService";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { connectTracesOffer, fetchWithCollectToken } from "./connectDiagnostics";

@@ -10,7 +10,7 @@ import {
   SshConnectionTarget,
 } from "@t3tools/client-runtime/connection";
 import type { ConnectionCatalogDocument } from "@t3tools/client-runtime/platform";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -182,6 +182,7 @@ describe("what goes in a settings file", () => {
     ],
     remoteDpopTokens: [],
     disabledEnvironmentIds: [EnvironmentId.make("env-lab")],
+    pinnedEnvironmentIds: [],
   };
 
   it("keeps machines paired by link or reached over SSH, and leaves out what comes back by itself", () => {

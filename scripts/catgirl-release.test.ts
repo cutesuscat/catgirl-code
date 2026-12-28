@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Reads the real installer and checks it with sh.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads the real installer and checks it with sh.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

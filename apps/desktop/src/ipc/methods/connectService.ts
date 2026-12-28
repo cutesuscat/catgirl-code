@@ -1,4 +1,4 @@
-import { ConnectServiceSettings } from "@t3tools/contracts";
+import { ConnectServiceSettings } from "@t3tools/contracts/connectService";
 import { readConnectServiceSettings } from "@t3tools/shared/connectService";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

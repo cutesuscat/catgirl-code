@@ -1,4 +1,4 @@
-import { BUILT_IN_CAT_PET_IDS } from "@t3tools/contracts";
+import { BUILT_IN_CAT_PET_IDS } from "@t3tools/contracts/catPet";
 import {
   CAT_PET_MAX_BYTES,
   checkCatPetSheet,

@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Catgirl Code setting, English only: upstream's catalogs stay untouched */
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { Switch } from "../ui/switch";

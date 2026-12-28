@@ -1,24 +1,18 @@
-import { createClerkClient, verifyToken } from "@clerk/backend";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import { vi } from "vite-plus/test";
 
 import * as RelayConfiguration from "../Config.ts";
 import * as DpopProofs from "../auth/DpopProofs.ts";
+import * as IdentityProvider from "../auth/IdentityProvider.ts";
 import * as RelayTokens from "../auth/RelayTokens.ts";
 import * as EnvironmentCredentials from "../environments/EnvironmentCredentials.ts";
 import * as CollectCredentials from "./CollectCredentials.ts";
 import { CollectCredentials as CollectCredentialsService } from "./CollectRoutes.ts";
 import { installationBinding } from "./CollectTokens.ts";
-
-vi.mock("@clerk/backend", () => ({
-  createClerkClient: vi.fn(),
-  verifyToken: vi.fn(),
-}));
 
 const config = RelayConfiguration.RelayConfiguration.of({
   relayIssuer: "https://relay.example.test",
@@ -31,15 +25,33 @@ const config = RelayConfiguration.RelayConfiguration.of({
   cloudMintPublicKey: "cloud-public-key",
   managedEndpointBaseDomain: undefined,
   managedEndpointNamespace: undefined,
+  managedEndpointConnectorTokenKey: Redacted.make("unused"),
 });
 
 const proofs: Array<unknown> = [];
 const machines = { down: false };
+/** What Clerk says of a session token; null when it refuses one. */
+const clerk: { session: { sub: string; aud: string } | null; calls: number } = {
+  session: null,
+  calls: 0,
+};
+const refused = (operation: "verify_session_token" | "verify_oauth_token") =>
+  new IdentityProvider.IdentityProviderError({ operation, cause: "invalid" });
 
 const layer = CollectCredentials.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       RelayConfiguration.layer(config),
+      Layer.mock(IdentityProvider.IdentityProvider, {
+        verifySessionToken: () =>
+          Effect.suspend(() => {
+            clerk.calls += 1;
+            return clerk.session === null
+              ? Effect.fail(refused("verify_session_token"))
+              : Effect.succeed(clerk.session);
+          }),
+        verifyOAuthToken: () => Effect.fail(refused("verify_oauth_token")),
+      }),
       Layer.mock(EnvironmentCredentials.EnvironmentCredentials, {
         authenticate: (token) =>
           machines.down
@@ -104,40 +116,30 @@ const sessionJwt = `h.${btoa(JSON.stringify({ sub: "user_1", sid: "sess_1" })).r
 describe("credentials for a collect token", () => {
   it.effect("accept an app's Clerk session and bind the token to that sign-in", () =>
     Effect.gen(function* () {
-      vi.mocked(verifyToken).mockResolvedValue({ sub: "user_1", aud: "t3-code-relay" } as never);
+      clerk.session = { sub: "user_1", aud: "t3-code-relay" };
       expect(yield* authenticate({ authorization: `Bearer ${sessionJwt}` })).toEqual({
         rateKey: "user:user_1",
         installation: installationBinding("clerk", "user_1:sess_1"),
       });
-    }).pipe(Effect.ensuring(Effect.sync(() => vi.mocked(verifyToken).mockReset()))),
+    }).pipe(Effect.ensuring(Effect.sync(() => (clerk.session = null)))),
   );
 
   it.effect("refuse a token Clerk does not accept", () =>
     Effect.gen(function* () {
-      vi.mocked(verifyToken).mockRejectedValue(new Error("invalid"));
-      vi.mocked(createClerkClient).mockReturnValue({
-        authenticateRequest: async () => ({ isAuthenticated: false, toAuth: () => ({}) }),
-      } as never);
       expect(yield* authenticate({ authorization: `Bearer ${sessionJwt}` })).toBeUndefined();
       expect(yield* authenticate({})).toBeUndefined();
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          vi.mocked(verifyToken).mockReset();
-          vi.mocked(createClerkClient).mockReset();
-        }),
-      ),
-    ),
+    }),
   );
 
   it.effect("accept a machine's credential, and say so when they cannot be checked", () =>
     Effect.gen(function* () {
+      clerk.calls = 0;
       expect(yield* authenticate({ authorization: "Bearer t3env_known_secret" })).toEqual({
         rateKey: "environment:env-1",
         installation: installationBinding("environment", "env-1"),
       });
       expect(yield* authenticate({ authorization: "Bearer t3env_unknown" })).toBeUndefined();
-      expect(verifyToken).not.toHaveBeenCalled();
+      expect(clerk.calls).toBe(0);
       machines.down = true;
       const down = yield* Effect.flip(authenticate({ authorization: "Bearer t3env_known_secret" }));
       expect(down._tag).toBe("CollectCredentialsUnavailable");

@@ -32,7 +32,10 @@ catgirl_home() {
   cg_unowned=0
   trap '' HUP INT TERM PIPE
   while catgirl_home_unmoved; do
-    if (set -C; printf '%s\\n' "$$" >"$cg_lock") 2>/dev/null; then
+    # A lock whose PID cannot be written (a full disk) is removed again, and waited out (3).
+    cg_rc=0
+    (set -C; { printf '%s\\n' "$$" || { rm -f "$cg_lock"; exit 3; }; } >"$cg_lock") 2>/dev/null || cg_rc=$?
+    if [ "$cg_rc" = 0 ]; then
       if ! catgirl_home_unmoved; then
         :
       elif [ -L "$cg_legacy" ]; then
@@ -43,11 +46,15 @@ catgirl_home() {
       rm -f "$cg_lock"
       break
     fi
-    cg_owner="$(cat "$cg_lock" 2>/dev/null || true)"
-    if [ -z "$cg_owner" ]; then cg_unowned=$((cg_unowned + 1)); else cg_unowned=0; fi
-    if { [ -n "$cg_owner" ] && ! kill -0 "$cg_owner" 2>/dev/null; } || [ "$cg_unowned" -ge ${HOME_MOVE_UNOWNED_LOOKS} ]; then
-      rm -f "$cg_lock"
-      continue
+    if [ "$cg_rc" != 3 ]; then
+      cg_owner="$(cat "$cg_lock" 2>/dev/null || true)"
+      if [ -z "$cg_owner" ]; then cg_unowned=$((cg_unowned + 1)); else cg_unowned=0; fi
+      if { [ -n "$cg_owner" ] && ! kill -0 "$cg_owner" 2>/dev/null; } || [ "$cg_unowned" -ge ${HOME_MOVE_UNOWNED_LOOKS} ]; then
+        # The next lock gets its own looks, so one that stays empty cannot keep this from waiting.
+        rm -f "$cg_lock"
+        cg_unowned=0
+        continue
+      fi
     fi
     [ "$cg_waited" -lt ${HOME_MOVE_LOCK_WAIT_SECONDS} ] || break
     sleep 1

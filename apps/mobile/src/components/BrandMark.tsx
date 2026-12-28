@@ -13,7 +13,7 @@ const DEFAULT_STAGE_LABEL =
     ? msg({ context: "app release stage badge" })`Dev`
     : appVariant === "preview"
       ? msg({ context: "app release stage badge" })`Preview`
-      : msg({ context: "app release stage badge" })`Beta`;
+      : null;
 
 export function BrandMark(props: { readonly compact?: boolean; readonly stageLabel?: string }) {
   const m = useMessages();
@@ -22,7 +22,9 @@ export function BrandMark(props: { readonly compact?: boolean; readonly stageLab
   // Catgirl Code: every build but dev wears the ":3" badge (resolveMobileStageLabel).
   const stageLabel =
     props.stageLabel ??
-    (appVariant === "development" ? m(DEFAULT_STAGE_LABEL) : resolveMobileStageLabel(appVariant));
+    (appVariant === "development" && DEFAULT_STAGE_LABEL
+      ? m(DEFAULT_STAGE_LABEL)
+      : resolveMobileStageLabel(appVariant));
 
   return (
     <View className="flex-row items-center gap-3">
@@ -38,11 +40,13 @@ export function BrandMark(props: { readonly compact?: boolean; readonly stageLab
       <View className="gap-1">
         <View className="flex-row items-center gap-2">
           <Text className="text-lg font-t3-bold tracking-[-0.4px] text-foreground">T3 Code</Text>
-          <View className="rounded-full bg-subtle px-2 py-1">
-            <Text className="text-3xs font-t3-bold tracking-[1.1px] uppercase text-foreground-muted">
-              {stageLabel}
-            </Text>
-          </View>
+          {stageLabel ? (
+            <View className="rounded-full bg-subtle px-2 py-1">
+              <Text className="text-3xs font-t3-bold tracking-[1.1px] text-foreground-muted">
+                {stageLabel.toUpperCase()}
+              </Text>
+            </View>
+          ) : null}
         </View>
         {!compact ? (
           <Text className="text-xs font-medium text-foreground-muted">

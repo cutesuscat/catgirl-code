@@ -4,7 +4,7 @@ import {
   DEFAULT_CAT_PET_SETTINGS,
   type CatPetSettings,
   type CatPetStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/catPet";
 import { CATGIRL_RELEASE_REPOSITORY } from "@t3tools/shared/catgirlRelease";
 import { CAT_PET_SIZE_LABELS, catPetDisplayWidth } from "@t3tools/shared/catPetSprite";
 import { useGT } from "gt-react";

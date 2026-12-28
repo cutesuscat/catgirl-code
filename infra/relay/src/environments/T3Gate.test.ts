@@ -129,6 +129,7 @@ const config = RelayConfiguration.RelayConfiguration.of({
   cloudMintPublicKey: "cloud-public-key",
   managedEndpointBaseDomain: "Example.Test",
   managedEndpointNamespace: "prod",
+  managedEndpointConnectorTokenKey: Redacted.make("unused"),
 });
 
 type Call = readonly [string, ...ReadonlyArray<unknown>];
@@ -165,13 +166,14 @@ const cloudflareFakes = () => {
 /** The provider's tunnel and DNS seams as the Worker builds them, with t3gate on or off. */
 const seams = (mode: "off" | "on") => {
   const fakes = cloudflareFakes();
-  const layer = ManagedEndpointProvider.layerCloudflareBindings(
+  const layer = ManagedEndpointProvider.layerCloudflareClients(
     fakes.tunnelClient,
     mode === "on" ? T3Gate.dnsClient(gate(), fakes.dnsClient) : fakes.dnsClient,
     {} as Alchemy.BaseRuntimeContext,
     mode === "on"
-      ? (relay: RelayConfiguration.RelayConfiguration["Service"]) =>
-          T3Gate.tunnelClient(gate(), relay.managedEndpointBaseDomain ?? "")
+      ? Effect.map(RelayConfiguration.RelayConfiguration, (relay) =>
+          T3Gate.tunnelClient(gate(), relay.managedEndpointBaseDomain ?? ""),
+        )
       : undefined,
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

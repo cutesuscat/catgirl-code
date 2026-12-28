@@ -1,4 +1,5 @@
-import { DEFAULT_SERVER_SETTINGS, type AgentFeedbackPreview } from "@t3tools/contracts";
+import { type AgentFeedbackPreview } from "@t3tools/contracts/agentFeedback";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { CATGIRL_FEEDBACK_TITLE } from "@t3tools/shared/agentFeedbackRecipient";
 import { describe, expect, it } from "vite-plus/test";
 

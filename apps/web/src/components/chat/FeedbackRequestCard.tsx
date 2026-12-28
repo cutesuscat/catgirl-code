@@ -1,5 +1,5 @@
 import { T, msg, useMessages } from "gt-react";
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
 import {
   feedbackCardPreview,
   feedbackConversationHint,
@@ -20,11 +20,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  AgentFeedbackPreview,
-  EnvironmentId,
-  OrchestrationV2ProjectedTurnItem,
-} from "@t3tools/contracts";
+import type { AgentFeedbackPreview } from "@t3tools/contracts/agentFeedback";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { CheckIcon, ChevronDownIcon, LockIcon, MessageSquareIcon, MinusIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
@@ -36,7 +34,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Switch } from "../ui/switch";
-import { WorkLogRow } from "./WorkLog";
+import { WorkLogButton } from "./WorkLog";
 
 const TITLE = msg("Feedback for the T3 team");
 
@@ -61,7 +59,7 @@ export function FeedbackRequestCard(props: {
       <Collapsible data-v2-item-type={item.type}>
         <CollapsibleTrigger
           render={
-            <WorkLogRow
+            <WorkLogButton
               icon={<Icon className="size-3.5 text-icon-muted" aria-hidden />}
               label={
                 <>
@@ -136,7 +134,7 @@ function PendingFeedbackRequest(props: {
     });
     if (result._tag === "Success" && reply === "send" && issue !== undefined) openIssue(issue);
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-    pipe(
+    Function.pipe(
       squashAtomCommandFailure(result),
       (failure) => feedbackRequestFailureMessage(failure, m),
       setError,
@@ -148,14 +146,16 @@ function PendingFeedbackRequest(props: {
     <section
       data-v2-item-type={props.item.type}
       aria-label={catgirl ? CATGIRL_FEEDBACK_CARD.title : m(TITLE)}
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 bg-card p-4"
+      className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-card p-1"
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <MessageSquareIcon className="size-3.5 shrink-0 text-icon-muted" aria-hidden />
+      <div className="flex min-h-9 min-w-0 items-center gap-2 px-2.5 pb-1">
+        <MessageSquareIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
+        <h3 className="min-w-0 flex-1 text-sm font-medium text-foreground">
           {catgirl ? CATGIRL_FEEDBACK_CARD.heading : <T>Send this report to the T3 team?</T>}
         </h3>
-        <p className="text-xs text-muted-foreground">
+      </div>
+      <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-background px-2.5 pt-2 pb-2.5">
+        <p className="min-w-0 px-1 text-xs text-muted-foreground">
           {catgirl ? (
             CATGIRL_FEEDBACK_CARD.detail
           ) : (
@@ -164,48 +164,49 @@ function PendingFeedbackRequest(props: {
             </T>
           )}
         </p>
-      </div>
-      {props.item.conversationTrace !== undefined ? (
-        <label className="flex min-w-0 items-center justify-between gap-3">
-          <span className="flex min-w-0 flex-col">
-            <span className="text-sm text-foreground">
-              <T>Include the conversation</T>
+        {props.item.conversationTrace !== undefined ? (
+          <label className="flex min-w-0 items-center justify-between gap-3 px-1">
+            <span className="flex min-w-0 flex-col">
+              <span className="text-sm text-foreground">
+                <T>Include the conversation</T>
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {feedbackConversationHint(props.item.conversationTrace, m)}
+              </span>
             </span>
-            <span className="text-xs text-muted-foreground">
-              {feedbackConversationHint(props.item.conversationTrace, m)}
-            </span>
-          </span>
-          <Switch
-            size="sm"
-            checked={includeConversation}
-            onCheckedChange={setIncludeConversation}
+            <Switch
+              size="sm"
+              checked={includeConversation}
+              onCheckedChange={setIncludeConversation}
+              disabled={disabled}
+            />
+          </label>
+        ) : null}
+        <div className="px-1">
+          <FeedbackPreview preview={feedbackCardPreview(props.item, includeConversation)} />
+        </div>
+        {error !== null ? (
+          <p role="alert" className="px-1 text-xs text-destructive">
+            {error}
+          </p>
+        ) : !canAnswer ? (
+          <p className="px-1 text-xs text-muted-foreground">
+            <T>Only someone who can run agents on this machine can send or decline it.</T>
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          <Button type="button" disabled={disabled} onClick={() => void send("send")}>
+            {catgirl ? CATGIRL_FEEDBACK_CARD.send : <T>Send</T>}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost-muted"
             disabled={disabled}
-          />
-        </label>
-      ) : null}
-      <FeedbackPreview preview={feedbackCardPreview(props.item, includeConversation)} />
-      {error !== null ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : !canAnswer ? (
-        <p className="text-xs text-muted-foreground">
-          <T>Only someone who can run agents on this machine can send or decline it.</T>
-        </p>
-      ) : null}
-      <div className="flex items-center justify-end gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost-muted"
-          disabled={disabled}
-          onClick={() => void send("decline")}
-        >
-          <T>Don't send</T>
-        </Button>
-        <Button type="button" size="sm" disabled={disabled} onClick={() => void send("send")}>
-          {catgirl ? CATGIRL_FEEDBACK_CARD.send : <T>Send</T>}
-        </Button>
+            onClick={() => void send("decline")}
+          >
+            <T>Don't send</T>
+          </Button>
+        </div>
       </div>
     </section>
   );

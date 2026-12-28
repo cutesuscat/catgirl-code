@@ -1,4 +1,3 @@
-// @effect-diagnostics globalFetch:off globalDate:off - Called from fetch inside the OTLP exporter, outside an Effect runtime.
 // Catgirl Connect: what this phone sends to its service's diagnostics offers, after its own yes.
 import {
   connectDiagnosticsAllowed,

@@ -1,4 +1,4 @@
-import type { ConnectServiceSettings } from "@t3tools/contracts";
+import type { ConnectServiceSettings } from "@t3tools/contracts/connectService";
 import { connectRefreshDue } from "@t3tools/shared/connectDocument";
 import {
   type BuiltInConnectService,

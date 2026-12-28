@@ -1,6 +1,6 @@
-// @effect-diagnostics globalTimers:off globalDate:off -- The pet page steps frames and hover delays with plain timers.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- The pet page steps frames and hover delays with plain timers.
 import { ipcRenderer } from "electron";
-import type { CatPetSnapshot, CatPetThread } from "@t3tools/contracts";
+import type { CatPetSnapshot, CatPetThread } from "@t3tools/contracts/catPet";
 import {
   CAT_PET_ICONS,
   CAT_PET_KIND_LABELS,

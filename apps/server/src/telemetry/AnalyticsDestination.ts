@@ -1,12 +1,15 @@
 // Catgirl Code: where product usage analytics go is set on the machine, never built in.
-import type { ManagedPolicySummary, ServerObservability } from "@t3tools/contracts";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import type { ServerObservability } from "@t3tools/contracts/server";
 import { isAnalyticsAllowed } from "@t3tools/shared/otelEnvironment";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as CliTokenManager from "../cloud/CliTokenManager.ts";
 import * as ServerConfig from "../config.ts";

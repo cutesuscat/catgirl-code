@@ -1,13 +1,11 @@
-// Catgirl Code: where agent feedback goes, chosen in Settings > Labs > Agent feedback. T3 Code's
+// Catgirl Code: where agent feedback goes, chosen in Settings > Maintenance > Agent feedback. T3 Code's
 // team gets upstream's own delivery, through an analytics instance of its own. Catgirl Code gets a
 // report as a GitHub issue that the user opens from the card and submits, so this server sends
 // nothing for it.
-import type {
-  AgentFeedbackRecipient,
-  ManagedPolicySummary,
-  ServerObservability,
-  ServerSettings,
-} from "@t3tools/contracts";
+import type { AgentFeedbackRecipient } from "@t3tools/contracts/agentFeedback";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import type { ServerObservability } from "@t3tools/contracts/server";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   CATGIRL_CODE_REPOSITORY,
   CATGIRL_FEEDBACK_TITLE,
@@ -17,8 +15,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-// oxlint-disable-next-line t3code/no-raw-mcp-registration -- only re-adds McpHttpServer's own registration of t3_feedback, its checked handler unchanged
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+// oxlint-disable-next-line t3code/no-raw-mcp-registration -- describe() re-adds the registration McpHttpServer made, access checks included, to change only its description
+import * as McpServer from "effect/ai/McpServer";
 
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
@@ -107,7 +106,7 @@ export const feedbackToolDescription = (recipient: AgentFeedbackRecipient) =>
  * `t3 feedback`'s help. It sends only unprompted reports, which only T3 Code's team takes, so it
  * names that team; reports for Catgirl Code go through a thread.
  */
-export const FEEDBACK_CLI_DESCRIPTION = `Send feedback about ${T3_CODE} itself to the ${T3_CODE} team, who did not make Catgirl Code. Needs Agent feedback set to the ${T3_CODE} team and Automatic in Settings > Labs. To approve a report first, or to send one to Catgirl Code, ask your agent in a thread.`;
+export const FEEDBACK_CLI_DESCRIPTION = `Send feedback about ${T3_CODE} itself to the ${T3_CODE} team, who did not make Catgirl Code. Needs Agent feedback set to the ${T3_CODE} team and Automatic in Settings > Maintenance. To approve a report first, or to send one to Catgirl Code, ask your agent in a thread.`;
 
 const FEEDBACK_TOOL = "t3_feedback";
 

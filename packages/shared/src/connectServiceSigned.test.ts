@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - Test documents are dated, and checked against fixed clocks.
+// oxlint-disable effecttsgo/global-date -- Test documents are dated, and checked against fixed clocks.
 import { ed25519 } from "@noble/curves/ed25519";
 import { hexToBytes } from "@noble/hashes/utils";
 import * as Base64Url from "effect/encoding/Base64Url";

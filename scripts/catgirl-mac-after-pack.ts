@@ -1,11 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off
-import * as NodeModule from "node:module";
+// oxlint-disable effecttsgo/node-builtin-import -- An electron-builder hook, run outside any Effect runtime.
 import * as NodePath from "node:path";
 
 import { sign } from "@electron/osx-sign";
 
-const prepareServerCompileCache: (context: AfterPackContext) => Promise<void> =
-  NodeModule.createRequire(import.meta.url)("./prepare-server-compile-cache.cjs");
+import macosAfterPack from "./macos-after-pack.ts";
 
 interface AfterPackContext {
   readonly appOutDir: string;
@@ -26,7 +24,8 @@ let electronFuses: object | null | undefined;
 // own is what lets an installed copy take the next release as an update: macOS installs an update
 // only if it meets the running app's designated requirement, which names that certificate.
 export default async function afterPack(context: AfterPackContext): Promise<void> {
-  await prepareServerCompileCache(context);
+  // Upstream's hook first: it changes files in the bundle, which must come before signing.
+  await macosAfterPack(context);
   const identity = process.env.CATGIRL_MAC_SIGNING_IDENTITY?.trim();
   if (!identity || context.electronPlatformName !== "darwin") return;
   const keychain = process.env.CATGIRL_MAC_SIGNING_KEYCHAIN?.trim();

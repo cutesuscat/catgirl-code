@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- A one-shot SSH launch probe that reads a small state file and a marker synchronously.
 
 // Catgirl Code: a client that reaches a machine over SSH replaces an older server it started
 // there, which stops every thread running on it. This asks first: the launch keeps a server that
@@ -10,7 +10,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Argument, Command, GlobalFlag } from "effect/cli";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
 
 import packageJson from "../../package.json" with { type: "json" };
 
@@ -95,9 +97,13 @@ const decide = Effect.fn("cli.deferUpdate.decide")(function* (
   pid: number,
   replaceRequested: boolean,
 ) {
-  const [{ resolveCliAuthConfig }, { BUILD_MIGRATION_HEAD, recordedMigrations }] =
+  const [{ resolveCliAuthConfig }, { recordedMigrations }, { BUILD_MIGRATION_HEAD }] =
     yield* Effect.promise(() =>
-      Promise.all([import("./config.ts"), import("../persistence/databaseMigrationHead.ts")]),
+      Promise.all([
+        import("./config.ts"),
+        import("../persistence/databaseMigrationHead.ts"),
+        import("../persistence/Migrations.ts"),
+      ]),
     );
   const config = yield* resolveCliAuthConfig(
     { baseDir: Option.some(baseDir) },
@@ -108,9 +114,11 @@ const decide = Effect.fn("cli.deferUpdate.decide")(function* (
     ? NodeFS.readFileSync(config.serverRuntimeStatePath, "utf8")
     : "";
   const running = Option.getOrUndefined(decodeRunningServer(runtimeJson));
+  // An unreadable or missing database has no migrations to count; its own startup reports it.
   const recorded = recordedMigrations(config.dbPath);
+  const history = recorded === null || "message" in recorded ? [] : recorded;
   const deferral = updateDeferral({
-    unknownMigrations: (recorded ?? []).filter(({ id }) => id > BUILD_MIGRATION_HEAD).length,
+    unknownMigrations: history.filter(({ id }) => id > BUILD_MIGRATION_HEAD).length,
     // A server that has not published itself as `pid` cannot be asked about its threads.
     runningThreads:
       replaceRequested || running?.pid !== pid ? undefined : yield* countRunningThreads(baseDir),

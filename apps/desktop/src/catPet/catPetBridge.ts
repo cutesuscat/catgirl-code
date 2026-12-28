@@ -1,4 +1,4 @@
-import type { CatgirlPetBridge, CatPetCommand } from "@t3tools/contracts";
+import type { CatgirlPetBridge, CatPetCommand } from "@t3tools/contracts/catPet";
 import { ipcRenderer } from "electron";
 
 import {

@@ -1,4 +1,4 @@
-import type { CatPetSnapshot } from "@t3tools/contracts";
+import type { CatPetSnapshot } from "@t3tools/contracts/catPet";
 
 let current: CatPetSnapshot | null = null;
 const listeners = new Set<() => void>();

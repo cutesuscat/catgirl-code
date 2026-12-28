@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off - Settings screens call these relay requests outside an Effect runtime; each clears its own deadline and reads the clock for document dates.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- Settings screens call these relay requests outside an Effect runtime; each clears its own deadline and reads the clock for document dates.
 import {
   CATGIRL_CONNECT_DOCUMENT_PATH,
   CONNECT_SERVICE_DISCOVERY_PATH,
@@ -6,12 +6,13 @@ import {
   type ConnectDocumentPayload,
   ConnectServiceDiscoveryDocument,
   ConnectServiceSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/connectService";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import {
   applyPendingConnectDocument,
+  connectDocumentProblemText,
   type ConnectDocumentProblem,
   type ConnectRefreshOutcome,
   parseConnectSetupLink,
@@ -288,6 +289,40 @@ export type ConnectServiceCheck =
   | Exclude<ConnectServiceDiscovery, { readonly _tag: "Discovered" | "Unreachable" }>
   | { readonly _tag: "DocumentRejected"; readonly problem: ConnectDocumentProblem | "missing" }
   | { readonly _tag: "IdentityChanged"; readonly settings: ConnectServiceSettings };
+
+const INVALID_FIELD_TEXT: Readonly<Record<ConnectServiceField, string>> = {
+  relayUrl: "Enter the address as https://, with no path.",
+  clerkPublishableKey: "The sign-in key should start with pk_live_ or pk_test_.",
+  clerkJwtTemplate: "Enter the token template name, such as t3-relay.",
+  clerkCliOAuthClientId: "The command-line client ID has characters it cannot contain.",
+};
+
+/**
+ * The server's English for `connectServiceCheckProblem` in connectServiceCopy.ts: the server runs
+ * without gt-i18n. Keep the two in step.
+ */
+export function connectServiceCheckProblemText(
+  check: Exclude<ConnectServiceCheck, { readonly _tag: "Ready" }>,
+): string {
+  switch (check._tag) {
+    case "InvalidFields":
+      return INVALID_FIELD_TEXT[check.fields[0] ?? "relayUrl"];
+    case "Unreachable":
+      return "Could not reach a T3 Connect service at this address. Check it and your connection.";
+    case "NotARelay":
+      return "This address answers, but it is not a T3 Connect service.";
+    case "RelayAddressMismatch":
+      return `This service is known by another address. Use ${check.relayUrl} instead.`;
+    case "NotPublished":
+      return "This service does not publish its sign-in values. Enter them under Advanced.";
+    case "UnreadableDocument":
+      return "This app cannot read the sign-in values this service publishes. Enter them under Advanced.";
+    case "DocumentRejected":
+      return connectDocumentProblemText(check.problem);
+    case "IdentityChanged":
+      return connectDocumentProblemText("fingerprint-mismatch");
+  }
+}
 
 export interface ConnectServiceCheckOptions extends ConnectServiceRequestOptions {
   /** What this device has saved now: a pinned key for the same address is checked against. */

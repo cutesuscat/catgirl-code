@@ -55,7 +55,7 @@ export function layerFromConfig(
       client: `mobile-${resource.appVariant}`,
       attributes: channel && releaseResourceAttributes(channel),
     },
-    { isEnabled },
+    { consent: RelayTracing.makeConsent(isEnabled) },
   );
 }
 

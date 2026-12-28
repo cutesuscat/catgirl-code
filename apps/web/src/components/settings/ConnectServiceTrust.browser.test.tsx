@@ -1,7 +1,6 @@
-// @effect-diagnostics globalDate:off - Test documents are dated around a fixed clock.
 import "~/index.css";
 
-import type { ConnectServiceSettings as SavedConnectService } from "@t3tools/contracts";
+import type { ConnectServiceSettings as SavedConnectService } from "@t3tools/contracts/connectService";
 import { pinConnectService, verifyConnectDocument } from "@t3tools/shared/connectDocument";
 import {
   signConnectDocumentForTests,

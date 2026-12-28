@@ -1,8 +1,8 @@
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Haptics from "expo-haptics";
-import { msg, useGT } from "gt-react-native";
+import { getMessages, msg, useGT, useMessages } from "gt-react-native";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 
@@ -23,7 +23,6 @@ import {
   type SshConfig,
   type SshConfigHost,
 } from "../../connection/ssh/sshConfig";
-import { m } from "../../i18n/messages";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 /** Hosts from the app's SSH config, on platforms with the SSH module. */
@@ -36,6 +35,7 @@ export function SshEnvironmentSection(props: { readonly onConnected: () => void 
 function SshHosts(props: { readonly native: SshNative; readonly onConnected: () => void }) {
   const { native, onConnected } = props;
   const gt = useGT();
+  const m = useMessages();
   const navigation = useNavigation();
   const connectSsh = useAtomCommand(connectSshEnvironment, { reportFailure: false });
   const [config, setConfig] = useState<SshConfig>({ hosts: [], problems: [] });
@@ -64,7 +64,7 @@ function SshHosts(props: { readonly native: SshNative; readonly onConnected: () 
     const resolved = resolveSshHost(config, alias);
     if (!(await reviewHostKeys(native, resolved.hops, confirmHostKey))) return "cancelled";
     const result = await connectSsh({ target: resolved.target });
-    return AsyncResult.isSuccess(result) ? null : sshFailureMessage(Cause.squash(result.cause));
+    return AsyncResult.isSuccess(result) ? null : sshFailureMessage(Cause.squash(result.cause), m);
   };
 
   const connect = async (alias: string) => {
@@ -76,7 +76,7 @@ function SshHosts(props: { readonly native: SshNative; readonly onConnected: () 
       return;
     }
     setConnecting(alias);
-    const failure = await connectHost(alias).catch((error: unknown) => sshFailureMessage(error));
+    const failure = await connectHost(alias).catch((error: unknown) => sshFailureMessage(error, m));
     setConnecting(null);
     if (failure === "cancelled") return;
     void Haptics.notificationAsync(
@@ -125,20 +125,22 @@ function describeHost(host: SshConfigHost): string {
   return `${host.user ?? "?"}@${host.hostname ?? host.alias}${port}${via}`;
 }
 
-function confirmHostKey(rejection: SshHostKeyRejection): Promise<boolean> {
-  return new Promise((resolve) =>
-    Dialog.confirm({
-      title: m(msg`Trust ${{ host: rejection.knownHostsName }}?`),
-      message: m(
-        msg`This is the first connection to this host. Its ${{ keyType: rejection.keyType }} key fingerprint is
+async function confirmHostKey(rejection: SshHostKeyRejection): Promise<boolean> {
+  const m = await getMessages();
+  return new Promise(
+    (resolve) =>
+      void Dialog.confirm({
+        title: m(msg`Trust ${{ host: rejection.knownHostsName }}?`),
+        message: m(
+          msg`This is the first connection to this host. Its ${{ keyType: rejection.keyType }} key fingerprint is
 
 ${{ fingerprint: rejection.fingerprint }}
 
 Check it against ${{ command: "ssh-keygen -lf" }} on the host before trusting it.`,
-      ),
-      confirmText: m(msg({ context: "verb, button that accepts an SSH host key" })`Trust`),
-      onConfirm: () => resolve(true),
-      onCancel: () => resolve(false),
-    }),
+        ),
+        confirmText: m(msg({ context: "verb, button that accepts an SSH host key" })`Trust`),
+        onConfirm: () => resolve(true),
+        onCancel: () => resolve(false),
+      }),
   );
 }

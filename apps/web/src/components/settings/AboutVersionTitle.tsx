@@ -1,5 +1,6 @@
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { displayVersion } from "@t3tools/shared/catgirlRelease";
-import { msg, T, useGT } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 
 import { APP_VERSION as BUILD_VERSION } from "../../branding";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -12,6 +13,7 @@ const APP_VERSION = displayVersion(BUILD_VERSION);
 
 export function AboutVersionTitle() {
   const gt = useGT();
+  const messages = useMessages();
   const { copyToClipboard } = useCopyToClipboard<void>({
     target: {
       target: "version",
@@ -23,7 +25,7 @@ export function AboutVersionTitle() {
         stackedThreadToast({
           type: "error",
           title: gt`Could not copy version`,
-          description: error.message,
+          description: thrownErrorMessage(error, messages),
         }),
       );
     },

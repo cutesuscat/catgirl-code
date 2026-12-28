@@ -4,10 +4,10 @@
 import type {
   AgentFeedbackPreview,
   AgentFeedbackRecipient,
-  OrchestrationV2TurnItem,
-  ServerConfig,
-  ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentFeedback";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   CATGIRL_CODE_REPOSITORY,
   CATGIRL_FEEDBACK_TITLE,

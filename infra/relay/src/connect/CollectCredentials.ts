@@ -8,6 +8,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import * as RelayConfiguration from "../Config.ts";
 import * as DpopProofs from "../auth/DpopProofs.ts";
+import * as IdentityProvider from "../auth/IdentityProvider.ts";
 import * as RelayTokens from "../auth/RelayTokens.ts";
 import * as EnvironmentCredentials from "../environments/EnvironmentCredentials.ts";
 import { verifyRelayClientBearerToken } from "../http/Api.ts";
@@ -47,6 +48,7 @@ export const layer = Layer.effect(
     const environmentCredentials = yield* EnvironmentCredentials.EnvironmentCredentials;
     const relayTokens = yield* RelayTokens.RelayTokens;
     const dpopProofs = yield* DpopProofs.DpopProofReplay;
+    const identityProvider = yield* IdentityProvider.IdentityProvider;
 
     const viaDpop = Effect.fn("relay.collect.credentials.dpop")(function* (
       request: HttpServerRequest.HttpServerRequest,
@@ -94,7 +96,9 @@ export const layer = Layer.effect(
     });
 
     const viaClerk = Effect.fn("relay.collect.credentials.clerk")(function* (token: string) {
-      const verified = yield* verifyRelayClientBearerToken(config, token).pipe(Effect.option);
+      const verified = yield* verifyRelayClientBearerToken(config, identityProvider, token).pipe(
+        Effect.option,
+      );
       if (Option.isNone(verified)) return undefined;
       const session = clerkSessionOf(token);
       return {

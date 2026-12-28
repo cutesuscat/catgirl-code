@@ -1,9 +1,10 @@
-// @effect-diagnostics nodeBuiltinImport:off - The pet reads small JSON and image files outside Effect's callbacks.
+// oxlint-disable effecttsgo/node-builtin-import -- The pet reads small JSON and image files outside Effect's callbacks.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import { CatPetSnapshot, DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
+import { CatPetSnapshot } from "@t3tools/contracts/catPet";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

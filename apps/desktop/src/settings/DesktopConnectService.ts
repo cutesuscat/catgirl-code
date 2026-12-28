@@ -1,4 +1,4 @@
-import { ConnectServiceSettings } from "@t3tools/contracts";
+import { ConnectServiceSettings } from "@t3tools/contracts/connectService";
 import {
   connectServiceEnvironment,
   connectServiceNeedsRestart,

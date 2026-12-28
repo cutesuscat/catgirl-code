@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Moves real folders in temporary homes and runs sh.
+// oxlint-disable effecttsgo/node-builtin-import -- Moves real folders in temporary homes and runs sh.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

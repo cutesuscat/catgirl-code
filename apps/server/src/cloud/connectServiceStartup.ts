@@ -1,9 +1,9 @@
-// @effect-diagnostics globalDate:off globalConsole:off - Runs in bin.ts before the CLI and its Effect runtime load.
 // Catgirl Connect on a machine: `t3 connect --relay`, and the service a machine saved, read at start.
-import type { ConnectServiceSettings } from "@t3tools/contracts";
+import type { ConnectServiceSettings } from "@t3tools/contracts/connectService";
 import { resolveCatgirlHome } from "@t3tools/shared/catgirlHome";
 import { CATGIRL_COMMAND } from "@t3tools/shared/catgirlRelease";
 import {
+  CONNECT_DIAGNOSTICS_LABELS,
   connectDiagnosticsOffers,
   connectHostedAppUrl,
   connectKeyFingerprint,
@@ -12,7 +12,6 @@ import {
   parseConnectSetupLink,
   sameConnectFingerprint,
 } from "@t3tools/shared/connectDocument";
-import { CONNECT_DIAGNOSTICS_LABELS } from "@t3tools/shared/connectDocumentCopy";
 import {
   connectFingerprintEmoji,
   connectFingerprintEmojiLines,
@@ -20,13 +19,13 @@ import {
 import {
   type ConnectServiceFetch,
   checkConnectService,
+  connectServiceCheckProblemText,
   connectServiceAfterRestart,
   connectServiceEnvironment,
   parseConnectServiceSettings,
   readConnectServiceSettings,
   refreshConnectService,
 } from "@t3tools/shared/connectService";
-import { connectServiceCheckProblem } from "@t3tools/shared/connectServiceCopy";
 
 const CONNECT_SERVICE_FILE = "connect-service.json";
 const SERVER_START_TIMEOUT_MS = 3_000;
@@ -166,7 +165,7 @@ async function setUpRelay(
     return trusted;
   }
   if (check._tag !== "Ready") {
-    io.warn(connectServiceCheckProblem(check));
+    io.warn(connectServiceCheckProblemText(check));
     return "failed";
   }
   for (const line of describe(check.settings, link.fingerprint)) io.print(line);

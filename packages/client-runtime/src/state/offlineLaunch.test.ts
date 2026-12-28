@@ -1,14 +1,16 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadDetailSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as Connectivity from "../connection/connectivity.ts";
@@ -20,6 +22,8 @@ import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as ConnectionWakeups from "../connection/wakeups.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { createEnvironmentCatalogAtoms } from "./connections.ts";
+import * as EnvironmentShells from "./environmentShells.ts";
+import * as EnvironmentThreads from "./environmentThreads.ts";
 import { v2Projection, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   createEnvironmentShellAtoms,
@@ -71,6 +75,7 @@ const layerCache = Layer.succeed(
           : Option.none(),
       ),
     saveThread: () => Effect.void,
+    saveThreadIfNewer: () => Effect.succeed(false),
     removeThread: () => Effect.void,
     loadServerConfig: () => Effect.succeedNone,
     saveServerConfig: () => Effect.void,
@@ -90,6 +95,9 @@ const layer = EnvironmentRegistry.layer.pipe(
         Persistence.ConnectionTargetStore.of({
           list: Effect.succeed([SILENT, OFFLINE]),
           listDisabled: Effect.succeed([]),
+          listRemoved: Effect.succeed([]),
+          listPinned: Effect.succeed([]),
+          listLastConnectedRoutes: Effect.succeed(new Map()),
         }),
       ),
       Layer.succeed(
@@ -99,6 +107,9 @@ const layer = EnvironmentRegistry.layer.pipe(
           setRoutes: () => Effect.void,
           remove: () => Effect.void,
           setEnabled: () => Effect.void,
+          forgetRemoved: Effect.void,
+          setPinned: () => Effect.void,
+          setLastConnectedRoute: () => Effect.void,
         }),
       ),
       Layer.succeed(
@@ -156,17 +167,21 @@ const layer = EnvironmentRegistry.layer.pipe(
 );
 
 const runtime = Atom.runtime(
-  Layer.mergeAll(
-    layer,
-    Layer.succeed(
-      ShellSnapshotLoader.ShellSnapshotLoader,
-      ShellSnapshotLoader.ShellSnapshotLoader.of({ load: () => Effect.succeedNone }),
-    ),
-    Layer.succeed(
-      ThreadSnapshotLoader.ThreadSnapshotLoader,
-      ThreadSnapshotLoader.ThreadSnapshotLoader.of({
-        load: () => Effect.succeed({ _tag: "unavailable" as const }),
-      }),
+  Layer.mergeAll(EnvironmentShells.layer, EnvironmentThreads.layer).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        layer,
+        Layer.succeed(
+          ShellSnapshotLoader.ShellSnapshotLoader,
+          ShellSnapshotLoader.ShellSnapshotLoader.of({ load: () => Effect.succeedNone }),
+        ),
+        Layer.succeed(
+          ThreadSnapshotLoader.ThreadSnapshotLoader,
+          ThreadSnapshotLoader.ThreadSnapshotLoader.of({
+            load: () => Effect.succeed({ _tag: "unavailable" as const }),
+          }),
+        ),
+      ),
     ),
   ),
 );
@@ -205,6 +220,7 @@ describe("launch with machines that do not answer", () => {
         shellStateAtom: shells.stateValueAtom,
         rowActionsAtom: () => Atom.make(0),
         connectionStateAtom: catalog.stateAtom,
+        serverConfigValueAtom: () => Atom.make(null),
       });
       const titles = (environmentId: EnvironmentId) =>
         Atom.make((get) => get(steady.snapshotAtom(environmentId))?.threads[0]?.title ?? null);

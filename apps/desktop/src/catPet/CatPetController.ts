@@ -1,11 +1,11 @@
-// @effect-diagnostics globalTimers:off globalDate:off -- Drag polling, hover debounce and mood timers run only while needed.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- Drag polling, hover debounce and mood timers run only while needed.
 import {
   CAT_PET_SIZES,
   CatPetSnapshot as CatPetSnapshotSchema,
   DEFAULT_CAT_PET_SETTINGS,
   type CatPetSettings,
   type CatPetSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/catPet";
 import {
   CAT_PET_DONE_LOOPS,
   CAT_PET_LIST_MAX,
